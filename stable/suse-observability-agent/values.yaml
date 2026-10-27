@@ -975,6 +975,128 @@ otel:
       pipelines:
         - logs
 
+  ################################
+  # Node collector variables     #
+  ################################
+
+  nodeCollector:
+    # otel.nodeCollector.enabled -- Enable the native node collector. Requires otel.enabled=true. Defaults to false so the old node agent and the native pipeline cannot both store metrics by accident.
+    enabled: false
+
+    # otel.nodeCollector.skipSslValidation -- If true, ignores the server certificate being signed by an unknown authority when sending OTLP to the platform.
+    skipSslValidation: false
+
+    image:
+      # otel.nodeCollector.image.repository -- Base container image repository.
+      repository: stackstate/sts-opentelemetry-collector
+      # otel.nodeCollector.image.tag -- Container image tag. Uses the strict agent collector BOM image.
+      tag: "v0.0.73-agent"
+      # otel.nodeCollector.image.pullPolicy -- Container image pull policy.
+      pullPolicy: IfNotPresent
+
+    # otel.nodeCollector.collectionInterval -- Interval for kubeletstats and hostmetrics collection.
+    collectionInterval: 30s
+    # otel.nodeCollector.scrapeInterval -- Interval for the kubelet Prometheus scrape jobs.
+    scrapeInterval: 30s
+    # otel.nodeCollector.hostRootPath -- Mount path of the host root filesystem for hostmetrics.
+    hostRootPath: /hostfs
+
+    # otel.nodeCollector.useHostNetwork -- Run the collector in the host network namespace.
+    useHostNetwork: true
+    # otel.nodeCollector.useHostPID -- Run the collector in the host PID namespace. Only needed for the optional per-process scraper.
+    useHostPID: false
+
+    hostAccess:
+      # otel.nodeCollector.hostAccess.runAsRoot -- Run the collector as root. The shipped scrapers work as the image's non-root user; this is only needed for the optional per-process scraper.
+      runAsRoot: false
+
+    scc:
+      # otel.nodeCollector.scc.enabled -- Install the OpenShift SecurityContextConstraints needed for host access.
+      enabled: false
+
+    # otel.nodeCollector.logLevel -- Logging level for the collector (debug, info, warn, error).
+    logLevel: info
+
+    pprof:
+      # otel.nodeCollector.pprof.enabled -- Enable the pprof extension. The endpoint is reachable inside the pod on port 1777.
+      enabled: true
+
+    # otel.nodeCollector.priorityClassName -- Priority class for node collector pods.
+    priorityClassName: ""
+
+    resources:
+      limits:
+        # otel.nodeCollector.resources.limits.cpu -- CPU resource limits.
+        cpu: "500m"
+        # otel.nodeCollector.resources.limits.memory -- Memory resource limits.
+        memory: "512Mi"
+      requests:
+        # otel.nodeCollector.resources.requests.cpu -- CPU resource requests.
+        cpu: "100m"
+        # otel.nodeCollector.resources.requests.memory -- Memory resource requests.
+        memory: "256Mi"
+
+    livenessProbe:
+      # otel.nodeCollector.livenessProbe.enabled -- Enable the liveness probe.
+      enabled: true
+      # otel.nodeCollector.livenessProbe.failureThreshold -- `failureThreshold` for the liveness probe.
+      failureThreshold: 3
+      # otel.nodeCollector.livenessProbe.initialDelaySeconds -- `initialDelaySeconds` for the liveness probe.
+      initialDelaySeconds: 10
+      # otel.nodeCollector.livenessProbe.periodSeconds -- `periodSeconds` for the liveness probe.
+      periodSeconds: 10
+      # otel.nodeCollector.livenessProbe.successThreshold -- `successThreshold` for the liveness probe.
+      successThreshold: 1
+      # otel.nodeCollector.livenessProbe.timeoutSeconds -- `timeoutSeconds` for the liveness probe.
+      timeoutSeconds: 5
+
+    readinessProbe:
+      # otel.nodeCollector.readinessProbe.enabled -- Enable the readiness probe.
+      enabled: true
+      # otel.nodeCollector.readinessProbe.failureThreshold -- `failureThreshold` for the readiness probe.
+      failureThreshold: 3
+      # otel.nodeCollector.readinessProbe.initialDelaySeconds -- `initialDelaySeconds` for the readiness probe.
+      initialDelaySeconds: 5
+      # otel.nodeCollector.readinessProbe.periodSeconds -- `periodSeconds` for the readiness probe.
+      periodSeconds: 5
+      # otel.nodeCollector.readinessProbe.successThreshold -- `successThreshold` for the readiness probe.
+      successThreshold: 1
+      # otel.nodeCollector.readinessProbe.timeoutSeconds -- `timeoutSeconds` for the readiness probe.
+      timeoutSeconds: 5
+
+    serviceaccount:
+      # otel.nodeCollector.serviceaccount.annotations -- Annotations for the node collector service account.
+      annotations: {}
+
+    # otel.nodeCollector.podAnnotations -- Additional annotations for node collector pods.
+    podAnnotations: {}
+    # otel.nodeCollector.podLabels -- Additional labels for node collector pods.
+    podLabels: {}
+    # otel.nodeCollector.nodeSelector -- Node labels for pod assignment.
+    nodeSelector:
+      kubernetes.io/os: linux
+    # otel.nodeCollector.tolerations -- Tolerations for pod assignment.
+    tolerations:
+      - operator: Exists
+    # otel.nodeCollector.affinity -- Affinity settings for pod assignment.
+    affinity: {}
+
+    # otel.nodeCollector.updateStrategy -- Update strategy for the DaemonSet.
+    updateStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 1
+
+    podDisruptionBudget:
+      # otel.nodeCollector.podDisruptionBudget.unhealthyPodEvictionPolicy -- Eviction policy for unhealthy pods, on Kubernetes versions that support it.
+      unhealthyPodEvictionPolicy: AlwaysAllow
+
+    debug:
+      # otel.nodeCollector.debug.enabled -- Enable the debug exporter. Leave disabled in production.
+      enabled: false
+      # otel.nodeCollector.debug.verbosity -- Debug exporter verbosity: basic, normal, or detailed.
+      verbosity: basic
+
   prometheusScraping:
     # otel.prometheusScraping.enabled -- Enable / disable OpenTelemetry Collector based Prometheus scraping via ServiceMonitor and PodMonitor resources. Requires otel.enabled=true.
     enabled: true

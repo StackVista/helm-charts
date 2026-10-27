@@ -1,0 +1,10 @@
+stackstate:
+  apiKey: test-api-key
+  cluster:
+    name: test-cluster
+  url: https://my-suse-observability-instance.com/receiver/stsAgent
+
+otel:
+  enabled: false
+  nodeCollector:
+    enabled: true

@@ -1,0 +1,49 @@
+{{- if include "stackstate-k8s-agent.nodeCollector.enabled" . }}
+{{- if .Values.otel.nodeCollector.scc.enabled }}
+allowHostDirVolumePlugin: true
+allowHostIPC: false
+allowHostNetwork: true
+allowHostPID: {{ .Values.otel.nodeCollector.useHostPID }}
+allowHostPorts: false
+allowPrivilegeEscalation: false
+allowPrivilegedContainer: false
+allowedCapabilities: []
+allowedUnsafeSysctls: []
+apiVersion: security.openshift.io/v1
+defaultAddCapabilities: null
+fsGroup:
+  type: MustRunAs
+groups: []
+kind: SecurityContextConstraints
+metadata:
+  name: {{ .Release.Name }}-node-collector
+  namespace: {{ .Release.Namespace }}
+  labels:
+{{ include "stackstate-k8s-agent.global.extraLabels" . | indent 4 }}
+  annotations:
+{{ include "stackstate-k8s-agent.global.extraAnnotations" . | indent 4 }}
+priority: null
+readOnlyRootFilesystem: false
+requiredDropCapabilities: null
+runAsUser:
+  type: {{ if .Values.otel.nodeCollector.hostAccess.runAsRoot }}RunAsAny{{ else }}MustRunAsRange{{ end }}
+seLinuxContext:
+  type: RunAsAny
+  seLinuxOptions:
+    user: "system_u"
+    role: "system_r"
+    type: "spc_t"
+    level: "s0"
+seccompProfiles: []
+supplementalGroups:
+  type: RunAsAny
+users:
+  - system:serviceaccount:{{ .Release.Namespace }}:{{ .Release.Name }}-node-collector
+volumes:
+  - configMap
+  - downwardAPI
+  - emptyDir
+  - hostPath
+  - secret
+{{- end }}
+{{- end }}

@@ -454,6 +454,16 @@ true
 {{- end }}
 {{- end -}}
 
+{{- define "stackstate-k8s-agent.nodeCollector.enabled" -}}
+{{- if and (include "stackstate-k8s-agent.otel.enabled" .) .Values.otel.nodeCollector.enabled }}
+true
+{{- end }}
+{{- end -}}
+
+{{- define "stackstate-k8s-agent.nodeCollector.memoryMiB" -}}
+{{- include "stackstate-k8s-agent.memoryMiB" (dict "quantity" (dig "limits" "memory" "" .Values.otel.nodeCollector.resources) "field" "otel.nodeCollector.resources.limits.memory" "purpose" "OTel node collector" "min" 3) -}}
+{{- end -}}
+
 {{/*
 Send Kubernetes topology through the cluster collector's cluster-agent-compatible
 exporter instead of the cluster agent's topology check.

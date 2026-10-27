@@ -21,11 +21,21 @@ pods while ready pods remain subject to the existing budget. The field is
 omitted on older Kubernetes versions.
 
 Each component exposes `podDisruptionBudget.unhealthyPodEvictionPolicy` under
-`clusterAgent`, `checksAgent`, `otel.k8sResourceCollector`,
+`clusterAgent`, `checksAgent`, `otel.k8sResourceCollector`, `otel.nodeCollector`,
 `otel.prometheusScraping.collector`, `otel.prometheusScraping.targetAllocator`
 or `otel.telemetryGateway`. Set it to `IfHealthyBudget` to retain recovery
 protection, or `null` to omit the field. Existing PDB creation conditions,
 budgets and selectors are preserved.
+
+## Node collector
+
+The optional native node collector is enabled with `otel.enabled=true` and
+`otel.nodeCollector.enabled=true`. It defaults to off so the node agent and the
+native pipeline cannot both store metrics by accident. It runs as the image's
+non-root user by default; `otel.nodeCollector.hostAccess.runAsRoot` is only
+needed for the optional per-process scraper. The collector mounts the host root
+read-only at `otel.nodeCollector.hostRootPath` and sends to the same OTLP
+endpoint as the other OTel components.
 
 ## Required Values
 
