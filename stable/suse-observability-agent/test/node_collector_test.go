@@ -98,18 +98,23 @@ func TestNodeCollectorEnabled(t *testing.T) {
 	for _, receiver := range []string{"kubeletstats", "prometheus/cadvisor", "prometheus/kubelet", "prometheus/probes", "prometheus/slis", "hostmetrics"} {
 		assert.Contains(t, config.Receivers, receiver)
 	}
-	for _, processor := range []string{"memory_limiter", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "batch"} {
+	for _, processor := range []string{"memory_limiter", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/drop-native", "batch"} {
 		assert.Contains(t, config.Processors, processor)
 	}
 	assert.Contains(t, config.Exporters, "otlphttp/suse-observability")
 	assert.Contains(t, config.Exporters, "debug")
 	assert.Contains(t, config.Extensions, "pprof")
 	assert.Contains(t, config.Service.Extensions, "pprof")
-	assert.Equal(t, []string{"memory_limiter", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "batch"},
+	assert.Equal(t, []string{"memory_limiter", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/drop-native", "batch"},
 		config.Service.Pipelines["metrics/native"].Processors)
 	assert.Equal(t, []string{"otlphttp/suse-observability"}, config.Service.Pipelines["metrics/native"].Exporters)
 	assert.Equal(t, []string{"otlphttp/suse-observability"}, config.Service.Pipelines["metrics/self"].Exporters)
 	assert.Equal(t, "/hostfs", config.Receivers["hostmetrics"].(map[string]any)["root_path"])
+	kubeletstats := config.Receivers["kubeletstats"].(map[string]any)
+	assert.Contains(t, kubeletstats, "extra_metadata_labels")
+	configData := resources.ConfigMaps[nodeCollectorName+"-config"].Data["config.yaml"]
+	assert.Contains(t, configData, "container.image.name")
+	assert.Contains(t, configData, "kube_app_name")
 	assert.Contains(t, config.Processors["cumulativetodelta"], "include")
 	assert.Contains(t, config.Processors["deltatorate"], "metrics")
 }

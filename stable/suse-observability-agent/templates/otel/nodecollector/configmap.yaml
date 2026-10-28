@@ -23,6 +23,8 @@ data:
           - pod
           - node
           - volume
+        extra_metadata_labels:
+          - container.id
 
       prometheus/cadvisor:
         config:
@@ -298,6 +300,23 @@ data:
             - k8s.pod.name
             - k8s.pod.uid
             - k8s.pod.start_time
+            - k8s.replicaset.name
+            - k8s.replicaset.uid
+            - container.id
+            - container.image.name
+            - container.image.tag
+            - container.image.repo_digests
+            - k8s.container.name
+          labels:
+            - tag_name: kube_app_name
+              key: app.kubernetes.io/name
+              from: pod
+            - tag_name: kube_app_instance
+              key: app.kubernetes.io/instance
+              from: pod
+            - tag_name: kube_app_component
+              key: app.kubernetes.io/component
+              from: pod
         pod_association:
           - sources:
               - from: resource_attribute
@@ -378,6 +397,80 @@ data:
           - container_network_receive_packets_dropped_total
           - container_network_transmit_packets_dropped_total
           - container_oom_events_total
+      transform/agent-v2-labels:
+        error_mode: ignore
+        metric_statements:
+          - context: resource
+            statements:
+              - set(attributes["cluster_name"], attributes["k8s.cluster.name"]) where attributes["k8s.cluster.name"] != nil
+              - set(attributes["namespace"], attributes["k8s.namespace.name"]) where attributes["k8s.namespace.name"] != nil
+              - set(attributes["pod_name"], attributes["k8s.pod.name"]) where attributes["k8s.pod.name"] != nil
+              - set(attributes["container"], attributes["k8s.container.name"]) where attributes["k8s.container.name"] != nil
+              - set(attributes["deployment"], attributes["k8s.deployment.name"]) where attributes["k8s.deployment.name"] != nil
+              - set(attributes["daemonset"], attributes["k8s.daemonset.name"]) where attributes["k8s.daemonset.name"] != nil
+              - set(attributes["statefulset"], attributes["k8s.statefulset.name"]) where attributes["k8s.statefulset.name"] != nil
+              - set(attributes["container_id"], attributes["container.id"]) where attributes["container.id"] != nil
+              - set(attributes["image_name"], attributes["container.image.name"]) where attributes["container.image.name"] != nil
+              - set(attributes["image_tag"], attributes["container.image.tag"]) where attributes["container.image.tag"] != nil
+              - set(attributes["image_id"], ExtractPatterns(attributes["container.image.repo_digests"], "(?P<digest>sha256:[a-f0-9]+)")["digest"]) where attributes["container.image.repo_digests"] != nil
+              - set(attributes["short_image"], ExtractPatterns(attributes["container.image.name"], ".*/(?P<short>[^/]+)$")["short"]) where attributes["container.image.name"] != nil
+              - set(attributes["display_container_name"], Concat([attributes["container"], "_", attributes["pod_name"]], "")) where attributes["container"] != nil and attributes["pod_name"] != nil
+              - set(attributes["interval"], "0")
+              - set(attributes["replicaset"], attributes["k8s.replicaset.name"]) where attributes["k8s.replicaset.name"] != nil
+              - set(attributes["kube_ownerref_kind"], "replicaset") where attributes["k8s.replicaset.name"] != nil
+              - set(attributes["kube_ownerref_name"], attributes["k8s.replicaset.name"]) where attributes["k8s.replicaset.name"] != nil
+              - set(attributes["kube_ownerref_kind"], "statefulset") where attributes["k8s.replicaset.name"] == nil and attributes["k8s.statefulset.name"] != nil
+              - set(attributes["kube_ownerref_name"], attributes["k8s.statefulset.name"]) where attributes["k8s.replicaset.name"] == nil and attributes["k8s.statefulset.name"] != nil
+              - set(attributes["kube_ownerref_kind"], "daemonset") where attributes["k8s.replicaset.name"] == nil and attributes["k8s.statefulset.name"] == nil and attributes["k8s.daemonset.name"] != nil
+              - set(attributes["kube_ownerref_name"], attributes["k8s.daemonset.name"]) where attributes["k8s.replicaset.name"] == nil and attributes["k8s.statefulset.name"] == nil and attributes["k8s.daemonset.name"] != nil
+              - set(attributes["kube_ownerref_kind"], "job") where attributes["k8s.replicaset.name"] == nil and attributes["k8s.statefulset.name"] == nil and attributes["k8s.daemonset.name"] == nil and attributes["k8s.job.name"] != nil
+              - set(attributes["kube_ownerref_name"], attributes["k8s.job.name"]) where attributes["k8s.replicaset.name"] == nil and attributes["k8s.statefulset.name"] == nil and attributes["k8s.daemonset.name"] == nil and attributes["k8s.job.name"] != nil
+              - set(attributes["sts_host"], Concat([attributes["k8s.node.name"], "-", attributes["cluster_name"]], "")) where attributes["k8s.node.name"] != nil and attributes["cluster_name"] != nil
+              - delete_key(attributes, "k8s.cluster.name")
+              - delete_key(attributes, "k8s.cluster.uid")
+              - delete_key(attributes, "k8s.namespace.name")
+              - delete_key(attributes, "k8s.pod.name")
+              - delete_key(attributes, "k8s.pod.uid")
+              - delete_key(attributes, "k8s.pod.start_time")
+              - delete_key(attributes, "k8s.pod.ip")
+              - delete_key(attributes, "k8s.pod.hostname")
+              - delete_key(attributes, "k8s.node.name")
+              - delete_key(attributes, "k8s.node.uid")
+              - delete_key(attributes, "k8s.container.name")
+              - delete_key(attributes, "k8s.container.restart_count")
+              - delete_key(attributes, "k8s.deployment.name")
+              - delete_key(attributes, "k8s.deployment.uid")
+              - delete_key(attributes, "k8s.daemonset.name")
+              - delete_key(attributes, "k8s.daemonset.uid")
+              - delete_key(attributes, "k8s.statefulset.name")
+              - delete_key(attributes, "k8s.statefulset.uid")
+              - delete_key(attributes, "k8s.job.name")
+              - delete_key(attributes, "k8s.job.uid")
+              - delete_key(attributes, "k8s.cronjob.name")
+              - delete_key(attributes, "k8s.cronjob.uid")
+              - delete_key(attributes, "k8s.replicaset.name")
+              - delete_key(attributes, "k8s.replicaset.uid")
+              - delete_key(attributes, "container.id")
+              - delete_key(attributes, "container.image.name")
+              - delete_key(attributes, "container.image.tag")
+              - delete_key(attributes, "container.image.repo_digests")
+              - set(attributes["service.namespace"], "")
+              - delete_key(attributes, "service.name")
+              - delete_key(attributes, "service.instance.id")
+              - delete_key(attributes, "otel.scope.name")
+              - delete_key(attributes, "otel.scope.version")
+          - context: scope
+            statements:
+              - set(name, "")
+          - context: metric
+            statements:
+              - convert_sum_to_gauge() where metric.type == "Sum"
+              - set(metric.unit, "")
+      filter/drop-native:
+        error_mode: ignore
+        metrics:
+          metric:
+            - 'IsMatch(metric.name, "^(container_|kubelet_|prober_|kubernetes_|k8s[.])")'
       transform/self-metrics:
         error_mode: ignore
         metric_statements:
@@ -429,7 +522,7 @@ data:
       pipelines:
         metrics/native:
           receivers: [kubeletstats, prometheus/cadvisor, prometheus/kubelet, prometheus/probes, prometheus/slis, hostmetrics]
-          processors: [memory_limiter, k8sattributes, transform/node-identity, cumulativetodelta, deltatorate, transform/resource-compat, batch]
+          processors: [memory_limiter, k8sattributes, transform/node-identity, cumulativetodelta, deltatorate, transform/resource-compat, transform/agent-v2-labels, filter/drop-native, batch]
           exporters: [otlphttp/suse-observability{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
         metrics/self:
           receivers: [prometheus/self]
