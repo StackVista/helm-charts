@@ -1087,10 +1087,6 @@ otel:
       rollingUpdate:
         maxUnavailable: 1
 
-    podDisruptionBudget:
-      # otel.nodeCollector.podDisruptionBudget.unhealthyPodEvictionPolicy -- Eviction policy for unhealthy pods, on Kubernetes versions that support it.
-      unhealthyPodEvictionPolicy: AlwaysAllow
-
     debug:
       # otel.nodeCollector.debug.enabled -- Enable the debug exporter. Leave disabled in production.
       enabled: false

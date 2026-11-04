@@ -53,8 +53,6 @@ func TestNodeCollectorEnabled(t *testing.T) {
 	assert.True(t, ok, "node collector cluster role binding was not found")
 	_, ok = resources.Services[nodeCollectorName]
 	assert.True(t, ok, "node collector service was not found")
-	_, ok = resources.Pdbs[nodeCollectorName]
-	assert.True(t, ok, "node collector pod disruption budget was not found")
 
 	spec := daemonSet.Spec.Template.Spec
 	assert.True(t, spec.HostNetwork)
