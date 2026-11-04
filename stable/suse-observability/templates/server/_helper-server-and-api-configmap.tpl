@@ -188,6 +188,15 @@ Authentication config
   {{- if fromYaml (include "stackstate.trustStore.ldap" $) }}
       trustStorePath = "/opt/docker/secrets/ldap-cacerts"
   {{- end }}
+  {{- if hasKey $apiAuth.ldap.ssl "skipCertificateValidation" }}
+    {{- $skipCertificateValidation := $apiAuth.ldap.ssl.skipCertificateValidation }}
+    {{- if not (kindIs "bool" $skipCertificateValidation) }}
+      {{- fail (printf "stackstate.authentication.ldap.ssl.skipCertificateValidation must be a boolean (got %T %q)" $skipCertificateValidation (toString $skipCertificateValidation)) }}
+    {{- end }}
+    {{- if $skipCertificateValidation }}
+      skipCertificateValidation = true
+    {{- end }}
+  {{- end }}
     }
 {{- end }}
   }
@@ -233,6 +242,9 @@ Authentication config
   {{- end }}
   {{- if $apiAuth.oidc.customParameters }}
   customParams {{ $apiAuth.oidc.customParameters | toJson }}
+  {{- end }}
+  {{- if $apiAuth.oidc.omitClientNameParameter }}
+  omitClientNameParameter = true
   {{- end }}
   {{- if $apiAuth.oidc.jwtClaims }}
   jwtClaims {
@@ -289,6 +301,9 @@ Authentication config
   }
   {{- if $apiAuth.rancher.customParameters }}
   customParams {{ $apiAuth.rancher.customParameters | toJson }}
+  {{- end }}
+  {{- if $apiAuth.rancher.omitClientNameParameter }}
+  omitClientNameParameter = true
   {{- end }}
 }
   {{- end }}

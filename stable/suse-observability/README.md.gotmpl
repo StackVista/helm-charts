@@ -879,6 +879,8 @@ stackstate:
         access_type: offline # Custom request parameter
 ```
 
+By default SUSE Observability appends `?client_name=StsOidcClient` to the redirect URI. Some providers, such as AD FS, require an exact redirect URI match but cannot register a URI with a query string. For those, set `omitClientNameParameter: true` inside the `oidc` (or `rancher`) block to send the `redirectUri` exactly as configured, and register `https://<base-url>/loginCallback` at the provider.
+
 The OIDC-based authentication providers (`oidc`, `keycloak` and `rancher`) support two additional options that map directly to the SUSE Observability backend authentication configuration. Set them **inside the active provider block** &mdash; they have no effect for the `ldap` or file-based providers, and are ignored when placed anywhere else under `stackstate.authentication`:
 
 - `oidcLogout` (default `false`): when enabled, logging out of SUSE Observability (via the `/logout` URL) also performs an OIDC RP-initiated logout, ending the user's session at the identity provider. When disabled, logging out only clears the local SUSE Observability session and the provider session stays active.
@@ -932,6 +934,7 @@ You can override and extend some of the OIDC config for Rancher with the followi
 - `discoveryUri`
 - `redirectUri`
 - `customParams`
+- `omitClientNameParameter`
 
 Set `stackstate.authentication.rancher.scope` to an array containing `openid` and any of `profile`, `offline_access`, and `groups`.
 When omitted, the scope remains `[openid, profile, offline_access]`.
@@ -1010,6 +1013,8 @@ There are also Base64 Encoded analogues of these values. They are ignored if `tr
 **Note: The reason for `*Base64Encoded` values is this is the only way to upload binary files via KOTS Config**
 
 Only one of `trustCertificates`/`trustCertificatesBase64Encoded` or `trustStore`/`trustStoreBase64Encoded` will be used, `trustCertificates` takes precedence over `trustStore`, and `trustStore`/`trustCertificates` takes precedence over `trustStoreBase64Encoded`/`trustCertificatesBase64Encoded` respectively.
+
+Setting `stackstate.authentication.ldap.ssl.skipCertificateValidation: true` disables validation of the LDAP server certificate and hostname, and any configured trust store or certificates are ignored. The connection is still encrypted but is open to man-in-the-middle attacks, so use it only temporarily or for testing.
 
 In order to search the groups that a user belongs to and from those get the roles the user can have in StackState we need to config values `rolesKey` and `groupMemberKey`.
 
