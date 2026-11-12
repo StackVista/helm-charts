@@ -40,6 +40,17 @@ func nodeCollectorConfigFrom(t *testing.T, resources helmtestutil.KubernetesReso
 	return config
 }
 
+func TestNodeCollectorKubernetesStateMetrics(t *testing.T) {
+	resources := renderNodeCollector(t, "values/node-collector-kubernetes-state.yaml")
+
+	configMap, ok := resources.ConfigMaps["suse-observability-agent-k8s-resource-collector-config"]
+	require.True(t, ok, "k8s-resource collector config map was not found")
+	configData := configMap.Data["config.yaml"]
+	assert.Contains(t, configData, "stsksm:")
+	assert.Contains(t, configData, "metrics/kubernetes-state")
+	assert.Contains(t, configData, "receivers: [stsksm]")
+}
+
 func TestNodeCollectorEnabled(t *testing.T) {
 	resources := renderNodeCollector(t, "values/node-collector-enabled.yaml")
 

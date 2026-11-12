@@ -1,0 +1,28 @@
+stackstate:
+  apiKey: test-api-key
+  cluster:
+    name: test-cluster
+  url: https://my-suse-observability-instance.com/receiver/stsAgent
+
+global:
+  features:
+    experimentalOtelKubernetesClusterAgent: true
+
+clusterAgent:
+  enabled: true
+  collection:
+    kubeStateMetrics:
+      enabled: true
+
+nodeAgent:
+  enabled: false
+
+checksAgent:
+  enabled: false
+
+otel:
+  enabled: true
+  k8sResourceCollector:
+    enabled: true
+  nodeCollector:
+    enabled: true
