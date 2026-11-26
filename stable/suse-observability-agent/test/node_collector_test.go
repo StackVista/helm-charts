@@ -1,6 +1,7 @@
 package test
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -107,14 +108,14 @@ func TestNodeCollectorEnabled(t *testing.T) {
 	for _, receiver := range []string{"kubeletstats", "prometheus/cadvisor", "prometheus/kubelet", "prometheus/probes", "prometheus/slis", "hostmetrics"} {
 		assert.Contains(t, config.Receivers, receiver)
 	}
-	for _, processor := range []string{"memory_limiter", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/drop-native", "batch"} {
+	for _, processor := range []string{"memory_limiter", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/contract", "batch"} {
 		assert.Contains(t, config.Processors, processor)
 	}
 	assert.Contains(t, config.Exporters, "otlphttp/suse-observability")
 	assert.Contains(t, config.Exporters, "debug")
 	assert.Contains(t, config.Extensions, "pprof")
 	assert.Contains(t, config.Service.Extensions, "pprof")
-	assert.Equal(t, []string{"memory_limiter", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/drop-native", "batch"},
+	assert.Equal(t, []string{"memory_limiter", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/contract", "batch"},
 		config.Service.Pipelines["metrics/native"].Processors)
 	assert.Equal(t, []string{"otlphttp/suse-observability"}, config.Service.Pipelines["metrics/native"].Exporters)
 	assert.Equal(t, []string{"otlphttp/suse-observability"}, config.Service.Pipelines["metrics/self"].Exporters)
@@ -177,4 +178,115 @@ func TestNodeCollectorSCC(t *testing.T) {
 	assert.Contains(t, output, "kind: SecurityContextConstraints")
 	assert.Contains(t, output, "system:serviceaccount:default:suse-observability-agent-node-collector")
 	assert.True(t, strings.Contains(output, "allowHostDirVolumePlugin: true"))
+}
+
+func nodeCollectorScrapes(config nodeCollectorConfig) map[string]map[string]any {
+	scrapes := map[string]map[string]any{}
+	for _, receiver := range []string{"prometheus/cadvisor", "prometheus/kubelet", "prometheus/probes", "prometheus/slis"} {
+		scrapeConfigs := config.Receivers[receiver].(map[string]any)["config"].(map[string]any)["scrape_configs"].([]any)
+		scrapes[receiver] = scrapeConfigs[0].(map[string]any)
+	}
+	return scrapes
+}
+
+func TestNodeCollectorKubeletTLS(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	assert.Equal(t, true, config.Receivers["kubeletstats"].(map[string]any)["insecure_skip_verify"])
+	for receiver, scrape := range nodeCollectorScrapes(config) {
+		tlsConfig := scrape["tls_config"].(map[string]any)
+		assert.Equal(t, true, tlsConfig["insecure_skip_verify"], receiver)
+		assert.Equal(t, "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt", tlsConfig["ca_file"], receiver)
+	}
+
+	config = nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-verify-kubelet-tls.yaml"))
+	assert.Equal(t, false, config.Receivers["kubeletstats"].(map[string]any)["insecure_skip_verify"])
+	for receiver, scrape := range nodeCollectorScrapes(config) {
+		assert.Equal(t, false, scrape["tls_config"].(map[string]any)["insecure_skip_verify"], receiver)
+	}
+}
+
+func TestNodeCollectorPprofOnLoopback(t *testing.T) {
+	resources := renderNodeCollector(t, "values/node-collector-enabled.yaml")
+	config := nodeCollectorConfigFrom(t, resources)
+	assert.Equal(t, "127.0.0.1:1777", config.Extensions["pprof"].(map[string]any)["endpoint"])
+	for _, port := range resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0].Ports {
+		assert.NotEqual(t, int32(1777), port.ContainerPort)
+	}
+
+	config = nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-pprof-disabled.yaml"))
+	assert.NotContains(t, config.Extensions, "pprof")
+	assert.NotContains(t, config.Service.Extensions, "pprof")
+}
+
+func TestNodeCollectorTolerationsMatchNodeAgent(t *testing.T) {
+	resources := renderNodeCollector(t, "values/node-collector-enabled.yaml")
+	assert.Empty(t, resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Tolerations)
+}
+
+func TestNodeCollectorOptInMetrics(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	metrics := config.Receivers["kubeletstats"].(map[string]any)["metrics"].(map[string]any)
+	for _, metric := range []string{"k8s.container.memory_limit_utilization", "k8s.container.ephemeral_storage.usage"} {
+		assert.Equal(t, map[string]any{"enabled": true}, metrics[metric], metric)
+	}
+}
+
+// Agent V2 submits these as monotonic counts: per-interval increases, not rates.
+func TestNodeCollectorKubeletCountersAsDeltas(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	deltas := config.Processors["cumulativetodelta"].(map[string]any)["include"].(map[string]any)["metrics"].([]any)
+	rates := config.Processors["deltatorate"].(map[string]any)["metrics"].([]any)
+	for _, metric := range []string{"kubernetes.kubelet.evictions", "kubernetes.kubelet.pleg.discard_events", "kubernetes.kubelet.cpu_manager.pinning_errors_total", "kubernetes.kubelet.cpu_manager.pinning_requests_total"} {
+		assert.Contains(t, deltas, metric)
+		assert.NotContains(t, rates, metric)
+	}
+}
+
+func TestNodeCollectorKubeletHistogramSums(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	renames := map[string]any{}
+	for _, rule := range nodeCollectorScrapes(config)["prometheus/kubelet"]["metric_relabel_configs"].([]any) {
+		rule := rule.(map[string]any)
+		renames[rule["regex"].(string)] = rule["replacement"]
+	}
+	statements := config.Processors["transform/resource-compat"].(map[string]any)["metric_statements"].([]any)[0].(map[string]any)["statements"].([]any)
+	// Agent V2 reports histogram sums in microseconds.
+	for source, name := range map[string]string{
+		"kubelet_network_plugin_operations_duration_seconds_sum": "kubernetes.kubelet.network_plugin.latency.sum",
+		"kubelet_pod_start_duration_seconds_sum":                 "kubernetes.kubelet.pod.start.duration.sum",
+		"kubelet_pod_worker_duration_seconds_sum":                "kubernetes.kubelet.pod.worker.duration.sum",
+		"kubelet_pod_worker_start_duration_seconds_sum":          "kubernetes.kubelet.pod.worker.start.duration.sum",
+		"kubelet_runtime_operations_duration_seconds_sum":        "kubernetes.kubelet.runtime.operations.duration.sum",
+	} {
+		assert.Equal(t, name, renames[source], source)
+		assert.Contains(t, statements, `scale_metric(1000000.0) where metric.name == "`+name+`"`)
+	}
+}
+
+func TestNodeCollectorContractAllowlist(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	conditions := config.Processors["filter/contract"].(map[string]any)["metrics"].(map[string]any)["metric"].([]any)
+	require.Len(t, conditions, 1)
+	match := regexp.MustCompile(`^not IsMatch\(metric\.name, "(.+)"\)$`).FindStringSubmatch(conditions[0].(string))
+	require.Len(t, match, 2)
+	kept := regexp.MustCompile(match[1])
+	for _, name := range []string{"kubernetes.cpu.usage.total", "kubernetes.memory.usage_pct", "kubernetes.kubelet.evictions", "kubernetes.kubelet.pod.start.duration.sum", "kubernetes.liveness_probe.failure.total", "container.memory.working_set"} {
+		assert.True(t, kept.MatchString(name), name)
+	}
+	for _, name := range []string{"container.filesystem.usage", "container.cpu.time", "k8s.pod.cpu.usage", "system.uptime", "system.cpu.time", "container_cpu_usage_seconds_total", "kubelet_pod_start_duration_seconds_sum", "kubernetesXcpuXusageXtotal"} {
+		assert.False(t, kept.MatchString(name), name)
+	}
+}
+
+func TestNodeCollectorSettingsIgnoredWhenDisabled(t *testing.T) {
+	baseline := helmtestutil.RenderHelmTemplate(t, "suse-observability-agent", "values/minimal.yaml", "values/node-collector-disabled.yaml")
+	withSettings := helmtestutil.RenderHelmTemplate(t, "suse-observability-agent", "values/minimal.yaml", "values/node-collector-disabled.yaml", "values/node-collector-disabled-with-settings.yaml")
+	assert.Equal(t, withoutRandomValues(baseline), withoutRandomValues(withSettings))
+}
+
+// The cluster agent token is random per render, and so are the checksums derived from it.
+var randomRenderValues = regexp.MustCompile(`(?m)^(\s*(?:checksum/secret|STS_CLUSTER_AGENT_AUTH_TOKEN):).*$`)
+
+func withoutRandomValues(output string) string {
+	return randomRenderValues.ReplaceAllString(output, "$1")
 }

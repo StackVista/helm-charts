@@ -115,10 +115,6 @@ spec:
               containerPort: 13133
             - name: metrics
               containerPort: 8888
-            {{- if .Values.otel.nodeCollector.pprof.enabled }}
-            - name: pprof
-              containerPort: 1777
-            {{- end }}
           {{- if .Values.otel.nodeCollector.livenessProbe.enabled }}
           livenessProbe:
             httpGet:

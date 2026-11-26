@@ -960,7 +960,7 @@ otel:
       # otel.nodeCollector.image.repository -- Base container image repository.
       repository: stackstate/sts-opentelemetry-collector
       # otel.nodeCollector.image.tag -- Container image tag. Uses the strict agent collector BOM image.
-      tag: "v0.0.73-agent"
+      tag: "v0.0.80-agent"
       # otel.nodeCollector.image.pullPolicy -- Container image pull policy.
       pullPolicy: IfNotPresent
 
@@ -970,6 +970,9 @@ otel:
     scrapeInterval: 30s
     # otel.nodeCollector.hostRootPath -- Mount path of the host root filesystem for hostmetrics.
     hostRootPath: /hostfs
+
+    # otel.nodeCollector.skipKubeletTLSVerify -- Skip verification of the kubelet serving certificate. The node agent verifies and falls back to an unverified connection, which the collector cannot do; set false only where kubelet certificates are signed by the cluster CA.
+    skipKubeletTLSVerify: true
 
     # otel.nodeCollector.useHostNetwork -- Run the collector in the host network namespace.
     useHostNetwork: true
@@ -988,7 +991,7 @@ otel:
     logLevel: info
 
     pprof:
-      # otel.nodeCollector.pprof.enabled -- Enable the pprof extension. The endpoint is reachable inside the pod on port 1777.
+      # otel.nodeCollector.pprof.enabled -- Enable the pprof extension on 127.0.0.1:1777. With the host network that is the node's loopback interface; use port-forwarding to reach it.
       enabled: true
 
     # otel.nodeCollector.priorityClassName -- Priority class for node collector pods.
@@ -1045,9 +1048,8 @@ otel:
     # otel.nodeCollector.nodeSelector -- Node labels for pod assignment.
     nodeSelector:
       kubernetes.io/os: linux
-    # otel.nodeCollector.tolerations -- Tolerations for pod assignment.
-    tolerations:
-      - operator: Exists
+    # otel.nodeCollector.tolerations -- Tolerations for pod assignment. Defaults to none, as for the node agent.
+    tolerations: []
     # otel.nodeCollector.affinity -- Affinity settings for pod assignment.
     affinity: {}
 

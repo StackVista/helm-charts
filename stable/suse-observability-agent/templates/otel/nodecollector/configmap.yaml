@@ -1,4 +1,79 @@
 {{- if include "stackstate-k8s-agent.nodeCollector.enabled" . }}
+{{- /* Agent V2 metric names from the node agent metrics contract; everything else is dropped. */}}
+{{- $contractMetrics := list
+  "container.cpu.usage"
+  "container.io.read"
+  "container.io.read.operations"
+  "container.io.write"
+  "container.io.write.operations"
+  "container.memory.cache"
+  "container.memory.limit"
+  "container.memory.oom_events"
+  "container.memory.rss"
+  "container.memory.swap"
+  "container.memory.usage"
+  "container.memory.working_set"
+  "kubernetes.cpu.cfs.periods"
+  "kubernetes.cpu.cfs.throttled.periods"
+  "kubernetes.cpu.cfs.throttled.seconds"
+  "kubernetes.cpu.load.10s.avg"
+  "kubernetes.cpu.system.total"
+  "kubernetes.cpu.usage.total"
+  "kubernetes.cpu.user.total"
+  "kubernetes.ephemeral_storage.usage"
+  "kubernetes.filesystem.usage"
+  "kubernetes.io.read_bytes"
+  "kubernetes.io.write_bytes"
+  "kubernetes.kubelet.container.log_filesystem.used_bytes"
+  "kubernetes.kubelet.cpu_manager.pinning_errors_total"
+  "kubernetes.kubelet.cpu_manager.pinning_requests_total"
+  "kubernetes.kubelet.evictions"
+  "kubernetes.kubelet.network_plugin.latency.count"
+  "kubernetes.kubelet.network_plugin.latency.sum"
+  "kubernetes.kubelet.pleg.discard_events"
+  "kubernetes.kubelet.pleg.last_seen"
+  "kubernetes.kubelet.pod.start.duration.count"
+  "kubernetes.kubelet.pod.start.duration.sum"
+  "kubernetes.kubelet.pod.worker.duration.count"
+  "kubernetes.kubelet.pod.worker.duration.sum"
+  "kubernetes.kubelet.pod.worker.start.duration.count"
+  "kubernetes.kubelet.pod.worker.start.duration.sum"
+  "kubernetes.kubelet.runtime.errors"
+  "kubernetes.kubelet.runtime.operations"
+  "kubernetes.kubelet.runtime.operations.duration.count"
+  "kubernetes.kubelet.runtime.operations.duration.sum"
+  "kubernetes.kubelet.volume.stats.available_bytes"
+  "kubernetes.kubelet.volume.stats.capacity_bytes"
+  "kubernetes.kubelet.volume.stats.inodes"
+  "kubernetes.kubelet.volume.stats.inodes_free"
+  "kubernetes.kubelet.volume.stats.inodes_used"
+  "kubernetes.kubelet.volume.stats.used_bytes"
+  "kubernetes.liveness_probe.failure.total"
+  "kubernetes.liveness_probe.success.total"
+  "kubernetes.liveness_probe.unknown.total"
+  "kubernetes.memory.cache"
+  "kubernetes.memory.limits"
+  "kubernetes.memory.rss"
+  "kubernetes.memory.sw_limit"
+  "kubernetes.memory.swap"
+  "kubernetes.memory.usage"
+  "kubernetes.memory.usage_pct"
+  "kubernetes.memory.working_set"
+  "kubernetes.network.rx_dropped"
+  "kubernetes.network.tx_dropped"
+  "kubernetes.readiness_probe.failure.total"
+  "kubernetes.readiness_probe.success.total"
+  "kubernetes.readiness_probe.unknown.total"
+  "kubernetes.slis.kubernetes_healthcheck"
+  "kubernetes.slis.kubernetes_healthchecks_total"
+  "kubernetes.startup_probe.failure.total"
+  "kubernetes.startup_probe.success.total"
+  "kubernetes.startup_probe.unknown.total"
+}}
+{{- $contractPattern := list }}
+{{- range $contractMetrics }}
+{{- $contractPattern = append $contractPattern (replace "." "[.]" .) }}
+{{- end }}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -17,7 +92,7 @@ data:
         initial_delay: 5s
         auth_type: serviceAccount
         endpoint: https://${env:KUBE_NODE_IP}:10250
-        insecure_skip_verify: true
+        insecure_skip_verify: {{ .Values.otel.nodeCollector.skipKubeletTLSVerify }}
         metric_groups:
           - container
           - pod
@@ -25,6 +100,11 @@ data:
           - volume
         extra_metadata_labels:
           - container.id
+        metrics:
+          k8s.container.memory_limit_utilization:
+            enabled: true
+          k8s.container.ephemeral_storage.usage:
+            enabled: true
 
       prometheus/cadvisor:
         config:
@@ -36,7 +116,8 @@ data:
               authorization:
                 credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
               tls_config:
-                insecure_skip_verify: true
+                insecure_skip_verify: {{ .Values.otel.nodeCollector.skipKubeletTLSVerify }}
+                ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
               static_configs:
                 - targets:
                     - ${env:KUBE_NODE_IP}:10250
@@ -51,7 +132,8 @@ data:
               authorization:
                 credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
               tls_config:
-                insecure_skip_verify: true
+                insecure_skip_verify: {{ .Values.otel.nodeCollector.skipKubeletTLSVerify }}
+                ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
               static_configs:
                 - targets:
                     - ${env:KUBE_NODE_IP}:10250
@@ -109,6 +191,26 @@ data:
                   target_label: __name__
                   replacement: kubernetes.kubelet.runtime.operations.duration.count
                 - source_labels: [__name__]
+                  regex: kubelet_network_plugin_operations_duration_seconds_sum
+                  target_label: __name__
+                  replacement: kubernetes.kubelet.network_plugin.latency.sum
+                - source_labels: [__name__]
+                  regex: kubelet_pod_start_duration_seconds_sum
+                  target_label: __name__
+                  replacement: kubernetes.kubelet.pod.start.duration.sum
+                - source_labels: [__name__]
+                  regex: kubelet_pod_worker_duration_seconds_sum
+                  target_label: __name__
+                  replacement: kubernetes.kubelet.pod.worker.duration.sum
+                - source_labels: [__name__]
+                  regex: kubelet_pod_worker_start_duration_seconds_sum
+                  target_label: __name__
+                  replacement: kubernetes.kubelet.pod.worker.start.duration.sum
+                - source_labels: [__name__]
+                  regex: kubelet_runtime_operations_duration_seconds_sum
+                  target_label: __name__
+                  replacement: kubernetes.kubelet.runtime.operations.duration.sum
+                - source_labels: [__name__]
                   regex: kubelet_volume_stats_available_bytes
                   target_label: __name__
                   replacement: kubernetes.kubelet.volume.stats.available_bytes
@@ -143,7 +245,8 @@ data:
               authorization:
                 credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
               tls_config:
-                insecure_skip_verify: true
+                insecure_skip_verify: {{ .Values.otel.nodeCollector.skipKubeletTLSVerify }}
+                ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
               static_configs:
                 - targets:
                     - ${env:KUBE_NODE_IP}:10250
@@ -203,7 +306,8 @@ data:
               authorization:
                 credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
               tls_config:
-                insecure_skip_verify: true
+                insecure_skip_verify: {{ .Values.otel.nodeCollector.skipKubeletTLSVerify }}
+                ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
               static_configs:
                 - targets:
                     - ${env:KUBE_NODE_IP}:10250
@@ -354,6 +458,11 @@ data:
               - set(metric.name, "kubernetes.network.tx_dropped") where metric.name == "container_network_transmit_packets_dropped_total"
               - set(metric.name, "container.memory.oom_events") where metric.name == "container_oom_events_total"
               - scale_metric(1000000000.0) where metric.name == "container.cpu.usage"
+              - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.network_plugin.latency.sum"
+              - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.pod.start.duration.sum"
+              - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.pod.worker.duration.sum"
+              - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.pod.worker.start.duration.sum"
+              - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.runtime.operations.duration.sum"
               - copy_metric(name="kubernetes.cpu.usage.total") where metric.name == "container.cpu.usage"
               - copy_metric(name="kubernetes.memory.usage") where metric.name == "container.memory.usage"
               - copy_metric(name="kubernetes.memory.working_set") where metric.name == "container.memory.working_set"
@@ -381,6 +490,10 @@ data:
             - container_network_receive_packets_dropped_total
             - container_network_transmit_packets_dropped_total
             - container_oom_events_total
+            - kubernetes.kubelet.evictions
+            - kubernetes.kubelet.pleg.discard_events
+            - kubernetes.kubelet.cpu_manager.pinning_errors_total
+            - kubernetes.kubelet.cpu_manager.pinning_requests_total
           match_type: strict
         initial_value: auto
       deltatorate:
@@ -466,11 +579,11 @@ data:
             statements:
               - convert_sum_to_gauge() where metric.type == "Sum"
               - set(metric.unit, "")
-      filter/drop-native:
+      filter/contract:
         error_mode: ignore
         metrics:
           metric:
-            - 'IsMatch(metric.name, "^(container_|kubelet_|prober_|kubernetes_|k8s[.])")'
+            - 'not IsMatch(metric.name, "^({{ join "|" $contractPattern }})$")'
       transform/self-metrics:
         error_mode: ignore
         metric_statements:
@@ -501,8 +614,10 @@ data:
     extensions:
       health_check:
         endpoint: 0.0.0.0:13133
+{{- if .Values.otel.nodeCollector.pprof.enabled }}
       pprof:
-        endpoint: 0.0.0.0:1777
+        endpoint: 127.0.0.1:1777
+{{- end }}
       bearertokenauth:
         scheme: SUSEObservability
         token: ${env:STS_API_KEY}
@@ -518,11 +633,11 @@ data:
                   prometheus:
                     host: 0.0.0.0
                     port: 8888
-      extensions: [health_check, pprof, bearertokenauth]
+      extensions: [health_check, {{ if .Values.otel.nodeCollector.pprof.enabled }}pprof, {{ end }}bearertokenauth]
       pipelines:
         metrics/native:
           receivers: [kubeletstats, prometheus/cadvisor, prometheus/kubelet, prometheus/probes, prometheus/slis, hostmetrics]
-          processors: [memory_limiter, k8sattributes, transform/node-identity, cumulativetodelta, deltatorate, transform/resource-compat, transform/agent-v2-labels, filter/drop-native, batch]
+          processors: [memory_limiter, k8sattributes, transform/node-identity, cumulativetodelta, deltatorate, transform/resource-compat, transform/agent-v2-labels, filter/contract, batch]
           exporters: [otlphttp/suse-observability{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
         metrics/self:
           receivers: [prometheus/self]
