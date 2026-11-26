@@ -50,7 +50,7 @@ func TestCustomCertificatesConfigMapNotCreatedWhenDisabled(t *testing.T) {
 }
 
 func TestCustomCertificatesVolumeMountInDeployments(t *testing.T) {
-	output := helmtestutil.RenderHelmTemplate(t, "suse-observability-agent", "values/minimal.yaml", "values/custom-certificates-pem.yaml")
+	output := helmtestutil.RenderHelmTemplate(t, "suse-observability-agent", "values/minimal.yaml", "values/custom-certificates-pem.yaml", "values/checks-agent-enabled.yaml")
 	resources := helmtestutil.NewKubernetesResources(t, output)
 
 	expectedDeployments := []string{
@@ -255,7 +255,7 @@ func TestCustomCertificatesVolumesNotPresentWhenDisabled(t *testing.T) {
 }
 
 func TestCustomCertificatesChecksumAnnotation(t *testing.T) {
-	output := helmtestutil.RenderHelmTemplate(t, "suse-observability-agent", "values/minimal.yaml", "values/custom-certificates-pem.yaml")
+	output := helmtestutil.RenderHelmTemplate(t, "suse-observability-agent", "values/minimal.yaml", "values/custom-certificates-pem.yaml", "values/checks-agent-enabled.yaml")
 	resources := helmtestutil.NewKubernetesResources(t, output)
 
 	expectedComponents := []string{

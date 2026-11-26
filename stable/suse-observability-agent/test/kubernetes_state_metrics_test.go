@@ -1,7 +1,6 @@
 package test
 
 import (
-	"strconv"
 	"testing"
 
 	"github.com/gruntwork-io/terratest/modules/helm"
@@ -21,11 +20,9 @@ func TestKubernetesStateMetricsAgentTags(t *testing.T) {
 		{name: "annotations", annotations: true},
 		{name: "both", labels: true, annotations: true},
 	} {
-		for _, clusterCheck := range []bool{false, true} {
-			t.Run(tc.name+"/clusterCheck="+strconv.FormatBool(clusterCheck), func(t *testing.T) {
-				values := map[string]string{
-					"clusterAgent.collection.kubeStateMetrics.clusterCheck": strconv.FormatBool(clusterCheck),
-				}
+		{
+			t.Run(tc.name, func(t *testing.T) {
+				values := map[string]string{}
 				labels := map[string]map[string]string{}
 				annotations := map[string]map[string]string{}
 				if tc.labels {
@@ -67,8 +64,8 @@ func TestKubernetesStateMetricsAgentTags(t *testing.T) {
 				assert.Equal(t, labels, config.Instances[0].LabelsAsTags)
 				assert.Equal(t, annotations, config.Instances[0].AnnotationsAsTags)
 				assert.Contains(t, config.Instances[0].Collectors, "nodes")
-				assert.Equal(t, clusterCheck, config.ClusterCheck)
-				assert.Equal(t, clusterCheck, config.Instances[0].SkipLeaderElection)
+				assert.False(t, config.ClusterCheck)
+				assert.False(t, config.Instances[0].SkipLeaderElection)
 			})
 		}
 	}

@@ -339,8 +339,6 @@ clusterAgent:
     kubeStateMetrics:
       # clusterAgent.collection.kubeStateMetrics.enabled -- Enable / disable the cluster agent kube-state-metrics collection.
       enabled: true
-      # clusterAgent.collection.kubeStateMetrics.clusterCheck -- For large clusters where the Kubernetes State Metrics Check Core needs to be distributed on dedicated workers.
-      clusterCheck: false
       # clusterAgent.collection.kubeStateMetrics.labelsAsTags -- Extra labels to collect from resources and to turn into StackState tag.
       ## It has the following structure:
       ## labelsAsTags:
@@ -434,7 +432,7 @@ clusterAgent:
     # clusterAgent.service.targetPort -- Change the Cluster Agent service targetPort
     targetPort: 5005
 
-  # clusterAgent.enabled -- Enable / disable the cluster agent. The node agent and the checks agent both depend on it, so disabling it also requires nodeAgent.enabled=false and checksAgent.enabled=false.
+  # clusterAgent.enabled -- Enable / disable the cluster agent. The node agent depends on it, so disabling it also requires nodeAgent.enabled=false.
   enabled: true
 
   # clusterAgent.skipSslValidation -- If true, ignores the server certificate being signed by an unknown authority.
@@ -645,8 +643,8 @@ otelLogsAgent:
 checksAgent:
   podDisruptionBudget:
     unhealthyPodEvictionPolicy: AlwaysAllow
-  # checksAgent.enabled -- Enable / disable runnning cluster checks in a separately deployed pod
-  enabled: true
+  # checksAgent.enabled -- Enable the checks agent, a separately deployed pod that runs the checks in `checksAgent.config.override`.
+  enabled: false
   # checksAgent.skipSslValidation -- Set to true if self signed certificates are used.
   skipSslValidation: false
 
@@ -680,10 +678,10 @@ checksAgent:
     # checksAgent.livenessProbe.timeoutSeconds -- `timeoutSeconds` for the liveness probe.
     timeoutSeconds: 5
 
-  # checksAgent.logLevel -- Logging level for clusterchecks agent processes.
+  # checksAgent.logLevel -- Logging level for checks agent processes.
   logLevel: INFO
 
-  # checksAgent.priorityClassName -- Priority class for clusterchecks agent pods.
+  # checksAgent.priorityClassName -- Priority class for checks agent pods.
   priorityClassName: ""
 
   readinessProbe:
@@ -700,7 +698,7 @@ checksAgent:
     # checksAgent.readinessProbe.timeoutSeconds -- `timeoutSeconds` for the readiness probe.
     timeoutSeconds: 5
 
-  # checksAgent.replicas -- Number of clusterchecks agent pods to schedule
+  # checksAgent.replicas -- Number of checks agent pods to schedule
   replicas: 1
 
   resources:

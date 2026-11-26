@@ -2,7 +2,7 @@
 
 Helm chart for the SUSE observability Agent.
 
-Current chart version is `1.8.0`
+Current chart version is `1.9.0`
 
 **Homepage:** <https://github.com/StackVista/suse-observability-agent>
 
@@ -415,7 +415,7 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | checksAgent.checksTagCardinality | string | `"orchestrator"` | low, orchestrator or high. Orchestrator level adds pod_name, high adds display_container_name |
 | checksAgent.config | object | `{"override":[]}` |  |
 | checksAgent.config.override | list | `[]` | A list of objects containing three keys `name`, `path` and `data`, specifying filenames at specific paths which need to be (potentially) overridden using a mounted configmap |
-| checksAgent.enabled | bool | `true` | Enable / disable runnning cluster checks in a separately deployed pod |
+| checksAgent.enabled | bool | `false` | Enable the checks agent, a separately deployed pod that runs the checks in `checksAgent.config.override`. |
 | checksAgent.image.pullPolicy | string | `"IfNotPresent"` | Default container image pull policy. |
 | checksAgent.image.repository | string | `"stackstate/stackstate-k8s-agent"` | Base container image repository. |
 | checksAgent.image.tag | string | `"54320cd8"` | Default container image tag. |
@@ -425,19 +425,19 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | checksAgent.livenessProbe.periodSeconds | int | `15` | `periodSeconds` for the liveness probe. |
 | checksAgent.livenessProbe.successThreshold | int | `1` | `successThreshold` for the liveness probe. |
 | checksAgent.livenessProbe.timeoutSeconds | int | `5` | `timeoutSeconds` for the liveness probe. |
-| checksAgent.logLevel | string | `"INFO"` | Logging level for clusterchecks agent processes. |
+| checksAgent.logLevel | string | `"INFO"` | Logging level for checks agent processes. |
 | checksAgent.nodeSelector | object | `{}` | Node labels for pod assignment. |
 | checksAgent.podAnnotations | object | `{}` | Additional annotations on the checks agent pods. |
 | checksAgent.podDisruptionBudget.unhealthyPodEvictionPolicy | string | `"AlwaysAllow"` |  |
 | checksAgent.podLabels | object | `{}` | Additional labels on the checks agent pods. |
-| checksAgent.priorityClassName | string | `""` | Priority class for clusterchecks agent pods. |
+| checksAgent.priorityClassName | string | `""` | Priority class for checks agent pods. |
 | checksAgent.readinessProbe.enabled | bool | `true` | Enable use of readinessProbe check. |
 | checksAgent.readinessProbe.failureThreshold | int | `3` | `failureThreshold` for the readiness probe. |
 | checksAgent.readinessProbe.initialDelaySeconds | int | `15` | `initialDelaySeconds` for the readiness probe. |
 | checksAgent.readinessProbe.periodSeconds | int | `15` | `periodSeconds` for the readiness probe. |
 | checksAgent.readinessProbe.successThreshold | int | `1` | `successThreshold` for the readiness probe. |
 | checksAgent.readinessProbe.timeoutSeconds | int | `5` | `timeoutSeconds` for the readiness probe. |
-| checksAgent.replicas | int | `1` | Number of clusterchecks agent pods to schedule |
+| checksAgent.replicas | int | `1` | Number of checks agent pods to schedule |
 | checksAgent.resources.limits.cpu | string | `"400m"` | CPU resource limits. |
 | checksAgent.resources.limits.memory | string | `"600Mi"` | Memory resource limits. |
 | checksAgent.resources.requests.cpu | string | `"20m"` | CPU resource requests. |
@@ -448,7 +448,6 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | checksAgent.tolerations | list | `[]` | Toleration labels for pod assignment. |
 | clusterAgent.affinity | object | `{}` | Affinity settings for pod assignment. |
 | clusterAgent.collection.kubeStateMetrics.annotationsAsTags | object | `{}` | Extra annotations to collect from resources and to turn into tags. |
-| clusterAgent.collection.kubeStateMetrics.clusterCheck | bool | `false` | For large clusters where the Kubernetes State Metrics Check Core needs to be distributed on dedicated workers. |
 | clusterAgent.collection.kubeStateMetrics.enabled | bool | `true` | Enable / disable the cluster agent kube-state-metrics collection. |
 | clusterAgent.collection.kubeStateMetrics.labelsAsTags | object | `{}` | Extra labels to collect from resources and to turn into StackState tag. # It has the following structure: # labelsAsTags: #   <resource1>:        # can be pod, deployment, node, etc. #     <label1>: <tag1>  # where <label1> is the kubernetes label and <tag1> is the StackState tag #     <label2>: <tag2> #   <resource2>: #     <label3>: <tag3> # # Warning: the label must match the transformation done by kube-state-metrics, # for example tags.example/version becomes tags_example_version. |
 | clusterAgent.collection.kubernetesEvents | bool | `true` | Enable / disable the cluster agent events collection. |
@@ -480,7 +479,7 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | clusterAgent.config.events.categories | object | `{}` | Custom mapping from Kubernetes event reason to StackState event category. Categories allowed: Alerts, Activities, Changes, Others |
 | clusterAgent.config.override | list | `[]` | A list of objects containing three keys `name`, `path` and `data`, specifying filenames at specific paths which need to be (potentially) overridden using a mounted configmap |
 | clusterAgent.config.topology.collectionInterval | int | `90` | Interval for running topology collection, in seconds |
-| clusterAgent.enabled | bool | `true` | Enable / disable the cluster agent. The node agent and the checks agent both depend on it, so disabling it also requires nodeAgent.enabled=false and checksAgent.enabled=false. |
+| clusterAgent.enabled | bool | `true` | Enable / disable the cluster agent. The node agent depends on it, so disabling it also requires nodeAgent.enabled=false. |
 | clusterAgent.image.pullPolicy | string | `"IfNotPresent"` | Default container image pull policy. |
 | clusterAgent.image.repository | string | `"stackstate/stackstate-k8s-cluster-agent"` | Base container image repository. |
 | clusterAgent.image.tag | string | `"54320cd8"` | Default container image tag. |
