@@ -588,6 +588,15 @@ targets:
     spec:
       file: "stable/suse-observability-agent/values.yaml"
       key: "$.otel.telemetryGateway.image.tag"
+  stsOpentelemetryCollectorSuseObservabilityAgentNodeCollector:
+    name: "sts-opentelemetry-collector (suse-observability-agent OTel node collector)"
+    kind: yaml
+    scmid: "default"
+    # Agent collectors use the strict agent BOM image ("-agent" suffixed tag).
+    sourceid: stsOpentelemetryAgentCollector
+    spec:
+      file: "stable/suse-observability-agent/values.yaml"
+      key: "$.otel.nodeCollector.image.tag"
   genericSidecarInjector:
     name: "generic-sidecar-injector"
     kind: yaml
@@ -738,6 +747,7 @@ targets:
       - "target#collectionDeclarationCRD"
       - "target#stsOpentelemetryCollectorSuseObservabilityAgentOtelPrometheusScraping"
       - "target#stsOpentelemetryCollectorSuseObservabilityAgentTelemetryGateway"
+      - "target#stsOpentelemetryCollectorSuseObservabilityAgentNodeCollector"
       - "target#stsOpentelemetryCollectorSuseObservabilityAgentLogs"
       - "target#opentelemetryTargetAllocatorSuseObservabilityAgent"
     spec:
