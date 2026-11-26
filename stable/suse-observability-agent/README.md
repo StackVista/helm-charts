@@ -2,7 +2,7 @@
 
 Helm chart for the SUSE observability Agent.
 
-Current chart version is `1.8.0`
+Current chart version is `1.8.1`
 
 **Homepage:** <https://github.com/StackVista/suse-observability-agent>
 
@@ -21,7 +21,7 @@ pods while ready pods remain subject to the existing budget. The field is
 omitted on older Kubernetes versions.
 
 Each component exposes `podDisruptionBudget.unhealthyPodEvictionPolicy` under
-`clusterAgent`, `checksAgent`, `otel.k8sResourceCollector`, `otel.nodeCollector`,
+`clusterAgent`, `checksAgent`, `otel.k8sResourceCollector`,
 `otel.prometheusScraping.collector`, `otel.prometheusScraping.targetAllocator`
 or `otel.telemetryGateway`. Set it to `IfHealthyBudget` to retain recovery
 protection, or `null` to omit the field. Existing PDB creation conditions,
@@ -715,6 +715,47 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | otel.k8sResourceCollector.skipSslValidation | bool | `false` | If true, ignores the server certificate being signed by an unknown authority. |
 | otel.k8sResourceCollector.strategy | object | `{"rollingUpdate":{"maxSurge":1,"maxUnavailable":0},"type":"RollingUpdate"}` | The strategy for the Deployment object. |
 | otel.k8sResourceCollector.tolerations | list | `[]` | Toleration labels for pod assignment. |
+| otel.nodeCollector.affinity | object | `{}` | Affinity settings for pod assignment. |
+| otel.nodeCollector.collectionInterval | string | `"30s"` | Interval for kubeletstats and hostmetrics collection. |
+| otel.nodeCollector.debug.enabled | bool | `false` | Enable the debug exporter. Leave disabled in production. |
+| otel.nodeCollector.debug.verbosity | string | `"basic"` | Debug exporter verbosity: basic, normal, or detailed. |
+| otel.nodeCollector.enabled | bool | `false` | Enable the native node collector. Requires otel.enabled=true. Defaults to false so the old node agent and the native pipeline cannot both store metrics by accident. |
+| otel.nodeCollector.hostAccess.runAsRoot | bool | `false` | Run the collector as root. The shipped scrapers work as the image's non-root user; this is only needed for the optional per-process scraper. |
+| otel.nodeCollector.hostRootPath | string | `"/hostfs"` | Mount path of the host root filesystem for hostmetrics. |
+| otel.nodeCollector.image.pullPolicy | string | `"IfNotPresent"` | Container image pull policy. |
+| otel.nodeCollector.image.repository | string | `"stackstate/sts-opentelemetry-collector"` | Base container image repository. |
+| otel.nodeCollector.image.tag | string | `"v0.0.80-agent"` | Container image tag. Uses the strict agent collector BOM image. |
+| otel.nodeCollector.livenessProbe.enabled | bool | `true` | Enable the liveness probe. |
+| otel.nodeCollector.livenessProbe.failureThreshold | int | `3` | `failureThreshold` for the liveness probe. |
+| otel.nodeCollector.livenessProbe.initialDelaySeconds | int | `10` | `initialDelaySeconds` for the liveness probe. |
+| otel.nodeCollector.livenessProbe.periodSeconds | int | `10` | `periodSeconds` for the liveness probe. |
+| otel.nodeCollector.livenessProbe.successThreshold | int | `1` | `successThreshold` for the liveness probe. |
+| otel.nodeCollector.livenessProbe.timeoutSeconds | int | `5` | `timeoutSeconds` for the liveness probe. |
+| otel.nodeCollector.logLevel | string | `"info"` | Logging level for the collector (debug, info, warn, error). |
+| otel.nodeCollector.nodeSelector | object | `{"kubernetes.io/os":"linux"}` | Node labels for pod assignment. |
+| otel.nodeCollector.podAnnotations | object | `{}` | Additional annotations for node collector pods. |
+| otel.nodeCollector.podLabels | object | `{}` | Additional labels for node collector pods. |
+| otel.nodeCollector.pprof.enabled | bool | `true` | Enable the pprof extension on 127.0.0.1:1777. With the host network that is the node's loopback interface; use port-forwarding to reach it. |
+| otel.nodeCollector.priorityClassName | string | `""` | Priority class for node collector pods. |
+| otel.nodeCollector.readinessProbe.enabled | bool | `true` | Enable the readiness probe. |
+| otel.nodeCollector.readinessProbe.failureThreshold | int | `3` | `failureThreshold` for the readiness probe. |
+| otel.nodeCollector.readinessProbe.initialDelaySeconds | int | `5` | `initialDelaySeconds` for the readiness probe. |
+| otel.nodeCollector.readinessProbe.periodSeconds | int | `5` | `periodSeconds` for the readiness probe. |
+| otel.nodeCollector.readinessProbe.successThreshold | int | `1` | `successThreshold` for the readiness probe. |
+| otel.nodeCollector.readinessProbe.timeoutSeconds | int | `5` | `timeoutSeconds` for the readiness probe. |
+| otel.nodeCollector.resources.limits.cpu | string | `"500m"` | CPU resource limits. |
+| otel.nodeCollector.resources.limits.memory | string | `"512Mi"` | Memory resource limits. |
+| otel.nodeCollector.resources.requests.cpu | string | `"100m"` | CPU resource requests. |
+| otel.nodeCollector.resources.requests.memory | string | `"256Mi"` | Memory resource requests. |
+| otel.nodeCollector.scc.enabled | bool | `false` | Install the OpenShift SecurityContextConstraints needed for host access. |
+| otel.nodeCollector.scrapeInterval | string | `"30s"` | Interval for the kubelet Prometheus scrape jobs. |
+| otel.nodeCollector.serviceaccount.annotations | object | `{}` | Annotations for the node collector service account. |
+| otel.nodeCollector.skipKubeletTLSVerify | bool | `true` | Skip verification of the kubelet serving certificate. The node agent verifies and falls back to an unverified connection, which the collector cannot do; set false only where kubelet certificates are signed by the cluster CA. |
+| otel.nodeCollector.skipSslValidation | bool | `false` | If true, ignores the server certificate being signed by an unknown authority when sending OTLP to the platform. |
+| otel.nodeCollector.tolerations | list | `[]` | Tolerations for pod assignment. Defaults to none, as for the node agent. |
+| otel.nodeCollector.updateStrategy | object | `{"rollingUpdate":{"maxUnavailable":1},"type":"RollingUpdate"}` | Update strategy for the DaemonSet. |
+| otel.nodeCollector.useHostNetwork | bool | `true` | Run the collector in the host network namespace. |
+| otel.nodeCollector.useHostPID | bool | `false` | Run the collector in the host PID namespace. Only needed for the optional per-process scraper. |
 | otel.platformGrpcOtlpEndpoint | string | `""` | Override the OTLP endpoint with a gRPC OTLP endpoint (format must be `host:port`, no scheme) platformHttpOtlpEndpoint takes precedence when both overrides are defined. When empty, derived by appending /otel to stackstate.url. |
 | otel.platformHttpOtlpEndpoint | string | `""` | Override the OTLP endpoint with an HTTP(S) OTLP endpoint (format must be `http(s)://<host>:<port>`), takes precedence over the platformGrpcOtlpEndpoint when both overrides are defined. When empty, derived by appending /otel to stackstate.url. |
 | otel.prometheusScraping.collector.affinity | object | `{}` | Affinity settings for pod assignment. |
