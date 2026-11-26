@@ -1,3 +1,6 @@
+# installCrds -- Install SUSE Observability CRDs when OTel is enabled. Prometheus Operator CRDs remain controlled separately by otel.prometheusScraping.monitorCrds.enabled.
+installCrds: true
+
 #####################
 # General variables #
 #####################
@@ -109,9 +112,6 @@ nodeAgent:
   # nodeAgent.autoScalingEnabled -- Enable / disable autoscaling for the node agent pods.
   autoScalingEnabled: false
   containerRuntime:
-    # nodeAgent.containerRuntime.customSocketPath -- If the container socket path does not match the default for CRI-O, Containerd or Docker, supply a custom socket path.
-    customSocketPath: ""
-    mountDefaultSockets: true
     # nodeAgent.containerRuntime.customHostProc -- If the container is launched from a place where /proc is mounted differently, /proc can be changed
     hostProc: /proc
 
@@ -174,7 +174,7 @@ nodeAgent:
         # nodeAgent.containers.agent.image.repository -- Base container image repository.
         repository: stackstate/stackstate-k8s-agent
         # nodeAgent.containers.agent.image.tag -- Default container image tag.
-        tag: "431eff6b"
+        tag: "54320cd8"
         # nodeAgent.containers.agent.image.pullPolicy -- Default container image pull policy.
         pullPolicy: IfNotPresent
       # nodeAgent.containers.agent.env -- Additional environment variables for the agent container
@@ -229,7 +229,7 @@ nodeAgent:
         # nodeAgent.containers.processAgent.image.repository -- Process-agent container image repository.
         repository: stackstate/stackstate-k8s-process-agent
         # nodeAgent.containers.processAgent.image.tag -- Default process-agent container image tag.
-        tag: "cbc36853"
+        tag: "6c6a1989"
         # nodeAgent.containers.processAgent.image.pullPolicy -- Process-agent container image pull policy.
         pullPolicy: IfNotPresent
       # nodeAgent.containers.processAgent.env -- Additional environment variables for the process-agent container
@@ -306,10 +306,6 @@ processAgent:
   podCorrelation:
     # processAgent.podCorrelation.enabled -- [Experimental] Enable / disable pod correlation.
     enabled: false
-    # processAgent.podCorrelation.remoteCache -- When true, the chart will deploy a remote kube cache service and
-    # populate the process-agent environment with the service address (serviceName.namespace:grpcPort).
-    # Set to `false` to use a local informer inside the process-agent and avoid deploying the remote cache.
-    remoteCache: false
     # processAgent.podCorrelation.protocolMetrics -- Enable / disable exporting protocol metrics. If false the agent will export only metrics for network connections.
     protocolMetrics: false
     # processAgent.podCorrelation.partialCorrelation -- Enable / disable partial pod correlation. if false the agent will export only pod<->pod metrics. Both extremities of the connection must be pods.
@@ -327,38 +323,6 @@ processAgent:
 
   # processAgent.disabledProtocols -- List of protocols to disable for protocol inspection. Supported protocols are http, http2, mongo, amqp, postgres, tls. If nothing is provided all protocols will be enabled.
   disabledProtocols: []
-
-remoteKubeCache:
-  containerSecurityContext:
-    # remoteKubeCache.containerSecurityContext.runAsUser -- UID for the remote kube cache container. Its image declares no USER, so a UID is required to satisfy runAsNonRoot on plain Kubernetes. Set to null on OpenShift, where the restricted-v2 SCC assigns a UID from the namespace range and rejects an explicit one outside it.
-    runAsUser: 65534
-
-  # remoteKubeCache.podAnnotations -- Additional annotations on the remote kube cache pods.
-  podAnnotations: {}
-
-  # remoteKubeCache.podLabels -- Additional labels on the remote kube cache pods.
-  podLabels: {}
-
-  # remoteKubeCache.nodeSelector -- Node labels for pod assignment.
-  nodeSelector: {}
-
-  # remoteKubeCache.tolerations -- Toleration labels for pod assignment.
-  tolerations: []
-
-  # remoteKubeCache.affinity -- Affinity settings for pod assignment.
-  affinity: {}
-
-  resources:
-    limits:
-      # remoteKubeCache.resources.limits.cpu -- CPU resource limits.
-      cpu: "200m"
-      # remoteKubeCache.resources.limits.memory -- Memory resource limits.
-      memory: "400Mi"
-    requests:
-      # remoteKubeCache.resources.requests.cpu -- CPU resource requests.
-      cpu: "100m"
-      # remoteKubeCache.resources.requests.memory -- Memory resource requests.
-      memory: "200Mi"
 
 clusterAgent:
   podDisruptionBudget:
@@ -480,7 +444,7 @@ clusterAgent:
     # clusterAgent.image.repository -- Base container image repository.
     repository: stackstate/stackstate-k8s-cluster-agent
     # clusterAgent.image.tag -- Default container image tag.
-    tag: "431eff6b"
+    tag: "54320cd8"
     # clusterAgent.image.pullPolicy -- Default container image pull policy.
     pullPolicy: IfNotPresent
 
@@ -576,7 +540,7 @@ logsAgent:
     # logsAgent.image.repository -- Base container image repository.
     repository: stackstate/promtail
     # logsAgent.image.tag -- Default container image tag.
-    tag: "3.6.11-so32"
+    tag: "3.6.11-so40"
     # logsAgent.image.pullPolicy -- Default container image pull policy.
     pullPolicy: IfNotPresent
 
@@ -634,7 +598,7 @@ otelLogsAgent:
     # otelLogsAgent.image.repository -- Container image repository for the logs Collector.
     repository: stackstate/sts-opentelemetry-collector
     # otelLogsAgent.image.tag -- Collector agent image tag for capability discovery and native pod-log export.
-    tag: "v0.0.75-agent"
+    tag: "v0.0.80-agent"
     # otelLogsAgent.image.pullPolicy -- Container image pull policy.
     pullPolicy: IfNotPresent
     # otelLogsAgent.image.pullSecretName -- Name of ImagePullSecret to use for the logs Collector image.
@@ -698,7 +662,7 @@ checksAgent:
     # checksAgent.image.repository -- Base container image repository.
     repository: stackstate/stackstate-k8s-agent
     # checksAgent.image.tag -- Default container image tag.
-    tag: "431eff6b"
+    tag: "54320cd8"
     # checksAgent.image.pullPolicy -- Default container image pull policy.
     pullPolicy: IfNotPresent
 
@@ -815,6 +779,13 @@ otel:
     # otel.k8sResourceCollector.enabled -- Enable / disable the OpenTelemetry cluster collector for CRD discovery. Requires otel.enabled=true.
     enabled: true
 
+    # otel.k8sResourceCollector.maxDeclarationWatches -- Maximum distinct watches added by CollectionDeclaration declarations beyond YAML baseline collection. Exact shared watches count once. Excess resolved types report Blocked/WatchBudgetExceeded. Zero uses the collector default. This limits watch count, not cache bytes.
+    maxDeclarationWatches: 256
+
+    collectionDeclarations:
+      # otel.k8sResourceCollector.collectionDeclarations.keep -- Retain the installed CRD and declarations on uninstall or when disabling CRD installation. Only applies when installCrds=true. Setting false allows Helm to delete the CRD and all declarations, including those created by integration charts.
+      keep: true
+
     # otel.k8sResourceCollector.skipSslValidation -- If true, ignores the server certificate being signed by an unknown authority.
     skipSslValidation: false
 
@@ -822,7 +793,7 @@ otel:
       # otel.k8sResourceCollector.image.repository -- Base container image repository.
       repository: stackstate/sts-opentelemetry-collector
       # otel.k8sResourceCollector.image.tag -- Container image tag for 'opentelemetry-collector' containers.
-      tag: "v0.0.75-agent"
+      tag: "v0.0.80-agent"
       # otel.k8sResourceCollector.image.pullPolicy -- Default container image pull policy.
       pullPolicy: IfNotPresent
     pprof:
@@ -834,7 +805,7 @@ otel:
       # otel.k8sResourceCollector.crDiscovery.discoveryMode -- CR discovery mode: "api_groups" (filtered custom resources) or "all" (watch all custom resources). CRDs are always watched and forwarded.
       discoveryMode: api_groups
       apiGroups:
-        # otel.k8sResourceCollector.crDiscovery.apiGroups.include -- Map of API group patterns (key) -> bool (enabled). Used for both CR filtering and restricted RBAC. Supports wildcards like "*.suse.com" for filtering, but restricted RBAC (rbac.useWildcard=false) can only render exact API groups or "*". Set a key to false in an override values file to disable a default. Must have at least one truthy entry when discoveryMode is "api_groups". Common SUSE integration API groups are added by the enabled integrations.
+        # otel.k8sResourceCollector.crDiscovery.apiGroups.include -- Map of API group patterns (key) -> bool (enabled). Used for both CR filtering and restricted RBAC. Supports wildcards like "*.suse.com" for filtering, but restricted RBAC (rbac.useWildcard=false) can only render exact API groups or "*". Set a key to false in an override values file to disable a default. An empty include disables group-based baseline CR collection. Common SUSE integration API groups are added by the enabled integrations.
         include: {}
         # otel.k8sResourceCollector.crDiscovery.apiGroups.exclude -- Map of API group patterns (key) -> bool (enabled). Empty by default.
         exclude: {}
@@ -849,7 +820,7 @@ otel:
       # otel.k8sResourceCollector.rbac.useWildcard -- Use wildcard permissions for watching all custom resources. Set to false for restricted RBAC with specific API groups
       useWildcard: true
 
-    # otel.k8sResourceCollector.objects -- Map of resource name (plural, used as the key) -> spec for additional Kubernetes resources to watch alongside CRD-discovered custom resources. Spec fields: group (empty for core), version (preferred if empty), namespaces (cluster-wide if empty), labelSelector, fieldSelector. Set a value to null or false in an override values file to disable a default entry. Entries that overlap a CRD covered by cr_api_groups are rejected at startup. When useWildcard=false, get/list/watch RBAC for each entry is auto-derived (deduped per group).
+    # otel.k8sResourceCollector.objects -- Map of resource name (plural, used as the key) -> spec for additional Kubernetes resources to watch alongside CRD-discovered custom resources. Spec fields: group (empty for core), version (preferred if empty), namespaces (cluster-wide if empty), labelSelector, fieldSelector. Set a value to null or false in an override values file to disable a default entry. Overlapping CRD discovery and object selections combine by union. When useWildcard=false, get/list/watch RBAC for each entry is auto-derived (deduped per group).
     objects: {}
     # Example:
     # objects:
@@ -863,7 +834,7 @@ otel:
     kubernetesTopology:
       # otel.k8sResourceCollector.kubernetesTopology.clusterType -- (string) Cluster type for topology tags and event identifiers when global.features.experimentalOtelKubernetesClusterAgent is true: kubernetes or openshift. Empty detects OpenShift from the quota.openshift.io API group, as the cluster agent does.
       clusterType:
-    # otel.k8sResourceCollector.deniedObjects -- Map of resource name (plural, used as the key) -> spec of resources that must not appear under otel.k8sResourceCollector.objects. Spec needs only `group`. Use to block third-party resources with sensitive contents. Core Secrets and ConfigMaps are allowed because the collector sanitizes them; with global.features.experimentalOtelKubernetesClusterAgent, turn their clusterAgent.collection.kubernetesResources switches off instead of denying them.
+    # otel.k8sResourceCollector.deniedObjects -- Map of exact plural resource name -> API `group` to block collection across namespaces and versions, including automatic CR discovery and CollectionDeclaration declarations. Matching explicit `objects` entries fail validation. Use to block third-party resources with sensitive contents. Core Secrets and ConfigMaps are sanitized; with global.features.experimentalOtelKubernetesClusterAgent, use their clusterAgent.collection.kubernetesResources switches to disable them.
     deniedObjects: {}
     # Example:
     # deniedObjects:
@@ -1112,7 +1083,7 @@ otel:
         # otel.prometheusScraping.collector.image.repository -- Base container image repository for the Prometheus scraper collector. Shares the SUSE Observability collector image with the k8sResourceCollector component but keeps its own tag/pullPolicy so the two can be overridden independently.
         repository: stackstate/sts-opentelemetry-collector
         # otel.prometheusScraping.collector.image.tag -- Container image tag for the Prometheus scraper collector. Uses the strict agent collector BOM image (the "-agent" suffixed tag).
-        tag: "v0.0.75-agent"
+        tag: "v0.0.80-agent"
         # otel.prometheusScraping.collector.image.pullPolicy -- Container image pull policy for the Prometheus scraper collector.
         pullPolicy: IfNotPresent
 
@@ -1174,7 +1145,7 @@ otel:
         # otel.prometheusScraping.targetAllocator.image.repository -- SUSE Observability Target Allocator image repository, rebuilt from the OpenTelemetry Operator source on SUSE BCI so we can patch Go-stdlib and golang.org/x/* CVEs without waiting for an upstream operator release.
         repository: stackstate/opentelemetry-target-allocator
         # otel.prometheusScraping.targetAllocator.image.tag -- SUSE Observability Target Allocator image tag (<upstream-version>-so<release-increment>).
-        tag: "0.161.0-so1"
+        tag: "0.161.0-so7"
         # otel.prometheusScraping.targetAllocator.image.pullPolicy -- Container image pull policy for the Target Allocator.
         pullPolicy: IfNotPresent
 
@@ -1260,7 +1231,7 @@ otel:
       # otel.telemetryGateway.image.repository -- Base container image repository.
       repository: stackstate/sts-opentelemetry-collector
       # otel.telemetryGateway.image.tag -- Container image tag for the telemetry gateway. Uses the strict agent collector BOM image (the "-agent" suffixed tag).
-      tag: "v0.0.75-agent"
+      tag: "v0.0.80-agent"
       # otel.telemetryGateway.image.pullPolicy -- Default container image pull policy.
       pullPolicy: IfNotPresent
 
@@ -1361,7 +1332,7 @@ httpHeaderInjectorWebhook:
       # proxy.image.repository - Repository for the docker image
       repository: "stackstate/http-header-injector-proxy"
       # proxy.image.tag - Tag for the docker image
-      tag: "1.39.6-so2"
+      tag: "1.39.6-so7"
 
   # proxyInit -- InitContainer within pod which redirects traffic to the proxy container.
   proxyInit:
@@ -1369,7 +1340,7 @@ httpHeaderInjectorWebhook:
       # proxyInit.image.repository - Repository for the docker image
       repository: "stackstate/http-header-injector-proxy-init"
       # proxyInit.image.tag - Tag for the docker image
-      tag: "1.0.0-so13"
+      tag: "1.0.0-so15"
 
   # sidecarInjector -- Service for injecting the proxy sidecar into pods
   sidecarInjector:
@@ -1377,7 +1348,7 @@ httpHeaderInjectorWebhook:
       # sidecarInjector.image.repository - Repository for the docker image
       repository: "stackstate/generic-sidecar-injector"
       # sidecarInjector.image.tag - Tag for the docker image
-      tag: "775a2038-1088-release"
+      tag: "42992faf-1136-release"
 
   # certificatePrehook -- Helm prehook to setup/remove a certificate for the sidecarInjector mutationwebhook
   certificatePrehook:
@@ -1385,7 +1356,7 @@ httpHeaderInjectorWebhook:
       # certificatePrehook.image.repository - Repository for the docker image.
       repository: stackstate/container-tools
       # certificatePrehook.image.tag
-      tag: "1.8.6-so42"
+      tag: "1.8.6-so58"
 
 ########################
 # Rbac Agent variables #
@@ -1411,7 +1382,7 @@ kubernetes-rbac-agent:
         # kubernetes-rbac-agent.containers.rbacAgent.image.pullPolicy -- Policy when pulling an image
         # pullPolicy:
         # kubernetes-rbac-agent.containers.rbacAgent.image.tag -- The tag for the docker image
-        tag: "6262b54f-1092-release"
+        tag: "6355e705-1134-release"
       resources:
         requests:
           # kubernetes-rbac-agent.containers.rbacAgent.resources.requests.memory -- Memory resource requests.

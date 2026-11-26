@@ -778,8 +778,11 @@ Init container to load stackpacks from docker image
 {{- $commonContainer := fromYaml (include "common.container" .) -}}
 {{- $firstImage := first .Values.stackstate.stackpacks.images -}}
 {{- $images := concat .Values.stackstate.stackpacks.images (.Values.stackstate.stackpacks.extraImages | default list) -}}
-{{- range $images }}
-{{- $image := . -}}
+{{- range $index, $image := $images }}
+{{- $registry := include "common.image.registry" ( dict "image" $image "context" $) -}}
+{{- if ge $index (len $.Values.stackstate.stackpacks.images) -}}
+{{- $registry = $image.registry | default $registry -}}
+{{- end -}}
 {{- $imageEnabled := true -}}
 {{- if hasKey $image "enabled" -}}
 {{- $imageEnabled = $image.enabled -}}
@@ -796,7 +799,7 @@ Init container to load stackpacks from docker image
     $deriveTag
 }}
 - name: init-stackpacks-{{ $image.name }}
-  image: "{{ include "common.image.registry" ( dict "image" $image "context" $) }}/{{ $image.repository }}:{{ $tag }}"
+  image: "{{ $registry }}/{{ $image.repository }}:{{ $tag }}"
   imagePullPolicy: {{ $image.pullPolicy | quote }}
   command:
     - /bin/sh
@@ -829,11 +832,9 @@ Init container to load stackpacks from docker image
 Returns a YAML with extra annotations for StackState service, it contains annotations for "all" and service provided within "Name" parameter
 */}}
 {{- define "stackstate.component.podExtraAnnotations" -}}
-{{- with .Values.stackstate.components.all.podAnnotations }}
-{{- toYaml . | nindent 8}}
-{{- end }}
-{{- with (index .Values.stackstate.components .Name "podAnnotations") }}
-{{- toYaml . | nindent 8}}
+{{- $annotations := mergeOverwrite (dict) (.Values.stackstate.components.all.podAnnotations | default dict) (index .Values.stackstate.components .Name "podAnnotations" | default dict) -}}
+{{- range $key, $value := $annotations }}
+        {{ $key | quote }}: {{ $value | quote }}
 {{- end }}
 {{- end -}}
 

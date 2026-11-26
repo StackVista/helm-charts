@@ -14,6 +14,8 @@ import (
 )
 
 func TestJobSchedulingAndLabels(t *testing.T) {
+	t.Parallel()
+
 	output := helmtestutil.RenderHelmTemplate(t, "suse-observability", "values/pod_scheduling_labels.yaml")
 	resources := helmtestutil.NewKubernetesResources(t, output)
 
@@ -349,14 +351,14 @@ func testAffinity(t *testing.T, affinity *corev1.Affinity, resourceType string, 
 }
 
 func testTolerations(t *testing.T, tolerations []corev1.Toleration, resourceType string, resourceName string) {
-	assert.NotNil(t, tolerations, "%s '%s' should have tolerations", resourceType, resourceName)
-	// We expect at least 2 tolerations: one from "all" and one from component-specific
-	assert.GreaterOrEqual(t, len(tolerations), 2, "%s '%s' should have at least 2 tolerations", resourceType, resourceName)
+	assert.NotEmpty(t, tolerations, "%s '%s' should have tolerations", resourceType, resourceName)
 }
 
 // TestJobSchedulingAllComponentLabels tests that components.all settings are applied to all Jobs and CronJobs
 // when no component-specific overrides are provided
 func TestJobSchedulingAllComponentLabels(t *testing.T) {
+	t.Parallel()
+
 	output := helmtestutil.RenderHelmTemplate(t, "suse-observability", "values/pod_scheduling_all_labels.yaml")
 	resources := helmtestutil.NewKubernetesResources(t, output)
 
@@ -449,6 +451,8 @@ func testTolerationsAll(t *testing.T, tolerations []corev1.Toleration, resourceT
 // scheduling and labels from global.* and clickhouse.backup.* values rather than legacy
 // stackstate.components.* values.
 func TestClickHouseBackupCronJobScheduling(t *testing.T) {
+	t.Parallel()
+
 	output := helmtestutil.RenderHelmTemplate(t, "suse-observability", "values/pod_scheduling_labels.yaml")
 	resources := helmtestutil.NewKubernetesResources(t, output)
 

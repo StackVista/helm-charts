@@ -92,11 +92,9 @@ spec:
         app.kubernetes.io/component: hbase-master
         app.kubernetes.io/instance: {{ .Release.Name | quote }}
         app.kubernetes.io/name: {{ template "common.name" . }}
-{{- if .Values.global.commonLabels }}
-{{- include "hbase.podLabels" . | indent 8 }}
-{{- end }}
+{{- include "hbase.podLabels" (dict "context" . "component" .Values.hbase.master) | indent 8 }}
       annotations:
-      {{ include "common.metrics.annotations" (dict "metrics" .Values.all.metrics "port" "9404" "container_name" "master" "filter" .Values.hbase.master.agentMetricsFilter ) | indent 8 }}
+        {{- include "hbase.podAnnotations" (dict "context" . "component" .Values.hbase.master "metrics" (include "common.metrics.annotations" (dict "metrics" .Values.all.metrics "port" "9404" "container_name" "master" "filter" .Values.hbase.master.agentMetricsFilter ) | fromYaml)) | nindent 8 }}
     spec:
       {{- include "hbase.image.pullSecret.name" (dict "images" (list .Values.all.image) "context" $) | nindent 6 }}
       {{- if .Values.serviceAccount.create }}
@@ -120,27 +118,14 @@ spec:
       {{- end }}
     {{- end }}
     {{- $sizingAffinity := include "common.sizing.hbase.master.affinityConfig" . | fromYaml -}}
-    {{- if or .Values.all.affinity .Values.hbase.master.affinity $sizingAffinity }}
+    {{- with include "common.scheduling.infraAffinity" (dict "layers" (list .Values.hbase.master.affinity .Values.all.affinity) "generated" $sizingAffinity "context" $) }}
       affinity:
-      {{- with $sizingAffinity }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.all.affinity }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.hbase.master.affinity }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- . | nindent 8 }}
     {{- end }}
       terminationGracePeriodSeconds: {{ .Values.hbase.master.terminationGracePeriodSeconds }}
-    {{- if or .Values.all.tolerations .Values.hbase.master.tolerations }}
+    {{- with include "common.scheduling.tolerations" (dict "layers" (list .Values.hbase.master.tolerations .Values.all.tolerations) "context" $) }}
       tolerations:
-      {{- with .Values.all.tolerations }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.hbase.master.tolerations }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- . | nindent 8 }}
     {{- end }}
 {{- end -}}
 

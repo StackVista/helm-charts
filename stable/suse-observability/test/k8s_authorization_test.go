@@ -45,7 +45,7 @@ var expectedRoles = map[string]v1.Role{
 			},
 			{
 				APIGroups: []string{"instance.observability.cattle.io"},
-				Resources: []string{"agents", "apitokens", "metrics", "metricbindings", "settings", "stackpacks", "silencingrules", "systemnotifications", "topology", "traces"},
+				Resources: []string{"agents", "apitokens", "logs", "metrics", "metricbindings", "settings", "stackpacks", "silencingrules", "systemnotifications", "topology", "traces"},
 				Verbs:     []string{"get"},
 			},
 			{
@@ -107,7 +107,7 @@ var expectedRoles = map[string]v1.Role{
 			},
 			{
 				APIGroups: []string{"instance.observability.cattle.io"},
-				Resources: []string{"agents", "apitokens", "metrics", "syncdata", "systemnotifications", "topology", "traces", "stackpacks", "silencingrules"},
+				Resources: []string{"agents", "apitokens", "logs", "metrics", "syncdata", "systemnotifications", "topology", "traces", "stackpacks", "silencingrules"},
 				Verbs:     []string{"get"},
 			},
 			{
@@ -158,7 +158,7 @@ var expectedRoles = map[string]v1.Role{
 			},
 			{
 				APIGroups: []string{"instance.observability.cattle.io"},
-				Resources: []string{"agents", "apitokens", "metrics", "metricbindings", "syncdata", "systemnotifications", "topology", "topicmessages", "traces"},
+				Resources: []string{"agents", "apitokens", "logs", "metrics", "metricbindings", "syncdata", "systemnotifications", "topology", "topicmessages", "traces"},
 				Verbs:     []string{"get"},
 			},
 			{
@@ -194,7 +194,7 @@ var expectedRoles = map[string]v1.Role{
 		Rules: []v1.PolicyRule{
 			{
 				APIGroups: []string{"instance.observability.cattle.io"},
-				Resources: []string{"metrics", "topology", "traces"},
+				Resources: []string{"logs", "metrics", "topology", "traces"},
 				Verbs:     []string{"get"},
 			},
 		},
@@ -305,6 +305,8 @@ var expectedRoleBindings = map[string]v1.RoleBinding{
 }
 
 func TestK8sAuthzDefault(t *testing.T) {
+	t.Parallel()
+
 	output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability", &helm.Options{
 		ValuesFiles: []string{
 			"values/full.yaml",
@@ -338,6 +340,8 @@ func TestK8sAuthzDefault(t *testing.T) {
 }
 
 func TestK8sAuthzSaas(t *testing.T) {
+	t.Parallel()
+
 	output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability", &helm.Options{
 		ValuesFiles: []string{
 			"values/full.yaml",
@@ -367,6 +371,8 @@ func TestK8sAuthzSaas(t *testing.T) {
 }
 
 func TestK8sAuthzFeatureFlagDisabled(t *testing.T) {
+	t.Parallel()
+
 	output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability", &helm.Options{
 		ValuesFiles: []string{
 			"values/full.yaml",
@@ -403,6 +409,8 @@ func TestK8sAuthzFeatureFlagDisabled(t *testing.T) {
 }
 
 func TestK8sAuthzExperimentalRejectedDisabled(t *testing.T) {
+	t.Parallel()
+
 	_, err := helmtestutil.RenderHelmTemplateOpts(t, "suse-observability", &helm.Options{
 		ValuesFiles: []string{
 			"values/full.yaml",
@@ -420,6 +428,8 @@ func TestK8sAuthzExperimentalRejectedDisabled(t *testing.T) {
 }
 
 func TestK8sAuthzExperimentalRejectedEnabled(t *testing.T) {
+	t.Parallel()
+
 	_, err := helmtestutil.RenderHelmTemplateOpts(t, "suse-observability", &helm.Options{
 		ValuesFiles: []string{
 			"values/full.yaml",
@@ -437,6 +447,8 @@ func TestK8sAuthzExperimentalRejectedEnabled(t *testing.T) {
 }
 
 func TestK8sAuthzFeatureFlagEnabledSelfHosted(t *testing.T) {
+	t.Parallel()
+
 	output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability", &helm.Options{
 		ValuesFiles: []string{
 			"values/full.yaml",

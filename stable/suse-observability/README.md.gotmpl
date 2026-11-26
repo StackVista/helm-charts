@@ -22,9 +22,23 @@ and Tephra. The AI assistant and anomaly detection use the same policy because
 the assistant stores conversations in SQLite and the anomaly detection manager
 owns persistent model state. ClickHouse has no PDB template.
 
-The bundled OTel collector uses the same default when its Deployment PDB is
-enabled. Override it through
-`opentelemetry-collector.podDisruptionBudget.unhealthyPodEvictionPolicy`.
+## Pod metadata
+
+Pod annotations for HBase workloads can be set through
+`hbase.all.podAnnotations` or each HBase component's `podAnnotations` value.
+The corresponding `podLabels` values configure their pod labels.
+Vmagent accepts `stackstate.components.vmagent.podAnnotations` and inherits
+`stackstate.components.all.podAnnotations`. The KafkaUp operator accepts
+`kafkaup-operator.podAnnotations` and `kafkaup-operator.podLabels`.
+Anomaly detection accepts `anomaly-detection.podAnnotations` for both its
+manager and worker pods.
+
+These settings are optional. HBase and KafkaUp preserve their pod selector
+labels when custom labels conflict. Their pod metadata and anomaly detection
+pod annotations are literal values, not Helm templates. Numeric and boolean
+annotation values are converted to strings, including vmagent annotations.
+Generated configuration checksums on KafkaUp, anomaly detection and vmagent
+pods are preserved so configuration changes still restart the pods.
 
 ## Required Values
 
@@ -781,6 +795,72 @@ global:
 - `requiredDuringSchedulingIgnoredDuringExecution: true` - **Hard anti-affinity**: Pods will NOT schedule if they cannot be placed on separate nodes. Use when you have enough nodes.
 - `requiredDuringSchedulingIgnoredDuringExecution: false` - **Soft anti-affinity**: Pods will prefer separate nodes but can co-locate if necessary. Use when node count is limited.
 
+The global affinity applies with and without a sizing profile.
+
+### Scheduling Precedence (Affinity and Tolerations)
+
+Affinity and tolerations resolve through layers, from most to least specific. The most specific layer that sets a value wins:
+
+| Workload | Layers (most specific first) |
+|----------|------------------------------|
+| Application components | split type (`stackstate.components.<component>.split.<type>`), `stackstate.components.<component>`, `stackstate.components.all`, `global.suseObservability` |
+| Backup and restore jobs | `stackstate.components.backup` (`stackstate.components.configurationBackup` for configuration backups), `stackstate.components.all`, `global.suseObservability` |
+| HBase | `hbase.<component>`, `hbase.all`, `global.suseObservability` |
+| Other infrastructure subcharts | the subchart's own value (for example `kafka.affinity`, `clickhouse.backup.tolerations`, `victoria-metrics-0.server.affinity`), `global.suseObservability` |
+
+**Tolerations** are resolved as a whole list. The first layer that sets `tolerations` replaces every less specific layer; lists are not concatenated. Set `tolerations: []` to clear inherited tolerations for a component.
+
+```yaml
+global:
+  suseObservability:
+    tolerations:
+      - key: dedicated
+        operator: Equal
+        value: observability
+        effect: NoSchedule
+stackstate:
+  components:
+    api:
+      tolerations:
+        - key: dedicated
+          operator: Equal
+          value: observability
+          effect: NoSchedule
+        - key: api-only
+          operator: Exists
+    ui:
+      tolerations: []
+```
+
+**Affinity** is resolved per field: `nodeAffinity`, `podAffinity` and `podAntiAffinity` are picked independently from the most specific layer that sets them. A component that only sets `podAffinity` keeps the inherited `nodeAffinity` and the sizing profile's HA anti-affinity. A field is replaced as a whole, never merged with less specific layers. Set a field to `{}` to clear it:
+
+```yaml
+kafka:
+  affinity:
+    podAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 10
+          podAffinityTerm:
+            topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: zookeeper
+clickhouse:
+  affinity:
+    podAntiAffinity: {}
+```
+
+Elasticsearch keeps its own values: `elasticsearch.nodeAffinity` overrides the global node affinity, and `elasticsearch.antiAffinity` (`hard`/`soft`) overrides the sizing profile's anti-affinity mode. Leaving them unset inherits the global and sizing values.
+
+#### Breaking changes
+
+- Tolerations are no longer concatenated. Previously `stackstate.components.all.tolerations` was appended to each component's tolerations, and `hbase.all.tolerations` to each HBase component's. A component that sets its own tolerations must now repeat any shared ones it still needs.
+- An explicit `tolerations: []` now clears. It used to be the default everywhere, so a values file copied from `helm show values` with a leftover `stackstate.components.api.tolerations: []` gave api the `stackstate.components.all` tolerations; now it gets none. Likewise a leftover `elasticsearch.nodeAffinity: {}` (the old default) now drops the global node affinity on Elasticsearch. On tainted or dedicated node pools these pods stay Pending. Remove such leftovers.
+- A local `affinity` on Kafka, ClickHouse, ZooKeeper, VictoriaMetrics, HBase and the other infrastructure subcharts no longer drops the global node affinity or the sizing profile's anti-affinity. Only the fields it sets are replaced. On HA profiles a `nodeAffinity`-only override now gets the sizing profile's required pod anti-affinity back, so pods can stay Pending on clusters with fewer nodes than replicas. Set `podAntiAffinity: {}` to keep the old behaviour.
+- Elasticsearch follows the global anti-affinity mode. It used to be `hard` regardless; with an HA profile and `global.suseObservability.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution: false` it is now `soft`. Set `elasticsearch.antiAffinity: hard` to keep the old behaviour.
+- `global.suseObservability.affinity` now also applies without a sizing profile.
+- The ClickHouse `checksum/backup-config` annotation no longer includes backup scheduling values, so ClickHouse restarts once on upgrade.
+
 ### Backward Compatibility
 
 The traditional configuration method (without sizing profiles) is still supported for backward compatibility:
@@ -843,7 +923,22 @@ If you encounter issues not covered here:
 2. Review Helm release status: `helm status suse-observability -n <namespace>`
 3. Compare rendered templates: `helm template suse-observability . -f values.yaml > rendered.yaml`
 
-{{ template "chart.valuesSection" . }}
+## Values
+
+Values are documented by support level.
+
+**Public values**, listed below, are safe to set. They keep working across upgrades. When one is renamed, changes meaning or is removed, the release notes say so first and the old form keeps working for a deprecation period.
+
+**Internal values** are everything in `values.yaml` that is not listed here. They cover chart wiring, per-image settings (the global registry and pull secrets are public), most replica counts, the JVM memory split (`sizing` blocks), deprecated values and debug settings, and may change or disappear in any release without notice. Overriding one is not supported. To size an installation, use `global.suseObservability.sizing.profile` and the public `resources` values.
+{{ range .Sections.Sections }}
+### {{ .SectionName }}
+
+| Key | Description | Type | Default |
+|-----|-------------|------|---------|
+{{- range .SectionItems }}
+| {{ .Key }} | {{ if .Description }}{{ .Description }}{{ else }}{{ .AutoDescription }}{{ end }} | {{ .Type }} | {{ if .Default }}{{ .Default }}{{ else }}{{ .AutoDefault }}{{ end }} |
+{{- end }}
+{{- end }}
 
 ## Authentication
 
@@ -1368,6 +1463,35 @@ If you're upgrading from a previous version that used MinIO, a new PVC and bucke
 After a while (these backups only have 10 days retention), the old backup PVC can be removed. It is recommended to first check that new settings backups have been made (using the sts-backup-cli `settings list` command) and then manually delete the old PVC.
 
 **Legacy MinIO values are deprecated and will be removed in a future release. Please migrate to the new backup storage configuration as soon as possible.**
+
+## Adding StackPack images
+
+Use `stackstate.stackpacks.extraImages` to make additional StackPacks available without replacing the built-in images. Each image must contain `.sts` packages in `/stackpacks` and provide `/bin/sh` and `cp`. The chart copies these packages into the platform after the built-in packages.
+
+```yaml
+stackstate:
+  stackpacks:
+    extraImages:
+      - name: my-stackpack
+        registry: ghcr.io
+        repository: my-organization/my-stackpack
+        tag: "0.0.1"
+        pullPolicy: IfNotPresent
+```
+
+Use a unique `name` for each image, including the built-in images. Set `registry` explicitly to pull from a registry other than `global.imageRegistry`. Choose a published image tag that supports your Kubernetes node architecture.
+
+Helm merges lists by replacement. Keep all additional images in the `extraImages` list when you update it. Leave `stackstate.stackpacks.images` unchanged to retain the built-in packages.
+
+For a private registry, create an image pull secret in the installation namespace. Add its name to `global.imagePullSecrets` alongside the secrets your installation already uses:
+
+```yaml
+global:
+  imagePullSecrets:
+    - my-stackpack-registry
+```
+
+Pass the additional values file to your existing Helm installation or upgrade command. Adding an image makes its packages available in the StackPacks catalog. Install a StackPack through the UI or CLI, or configure automatic installation below.
 
 ## Auto-installing StackPacks
 It can be useful to have some StackPacks always installed in StackState. For example the Kuberentes StackPack configured for the cluster running StackState. For that purpose the value `stackstate.stackpacks.installed` can be used to specify the StackPacks that should be installed (by name) and their (required) configuration. As an example here the Kubernetes StackPack will be pre-installed:

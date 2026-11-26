@@ -1,6 +1,6 @@
 # tenantmanagement
 
-![Version: 0.3.0](https://img.shields.io/badge/Version-0.3.0-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
+![Version: 0.4.1](https://img.shields.io/badge/Version-0.4.1-informational?style=flat-square) ![Type: application](https://img.shields.io/badge/Type-application-informational?style=flat-square) ![AppVersion: 1.0.0](https://img.shields.io/badge/AppVersion-1.0.0-informational?style=flat-square)
 Manages all SaaS tenants
 **Homepage:** <https://gitlab.com/stackvista/devops/helm-charts.git>
 ## Maintainers
@@ -37,12 +37,13 @@ Manages all SaaS tenants
 | gateway.timeouts | object | `{}` | Optional timeouts for the `HTTPRoute` rule. |
 | image.pullPolicy | string | `"IfNotPresent"` |  |
 | image.repository | string | `"quay.io/stackstate/tenant-management"` |  |
-| image.tag | string | `"0.1.0-SNAPSHOT-810bca87"` |  |
+| image.tag | string | `"0.1.0-SNAPSHOT-140839c8"` |  |
 | ingress.annotations | string | `nil` |  |
 | ingress.enabled | bool | `false` | Whether to deploy Ingress resource. |
 | ingress.host | string | `nil` | HTTP host for the ingress. |
 | ingress.tls.enabled | bool | `false` | Whether to enable TLS for ingress. |
 | ingress.tls.secretName | string | `nil` | The name of K8s secrets containing SSL certificate for ingress. |
+| javaOpts | string | `""` | Extra JVM options, passed to the application launcher as `JAVA_OPTS`. |
 | livenessProbe.httpGet.path | string | `"/status/live"` |  |
 | livenessProbe.httpGet.port | string | `"http"` |  |
 | livenessProbe.initialDelaySeconds | int | `20` |  |

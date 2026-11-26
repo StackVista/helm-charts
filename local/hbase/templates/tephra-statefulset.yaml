@@ -143,11 +143,9 @@ spec:
         app.kubernetes.io/component: tephra
         app.kubernetes.io/instance: {{ .Release.Name | quote }}
         app.kubernetes.io/name: {{ template "common.name" . }}
-{{- if .Values.global.commonLabels }}
-{{- include "hbase.podLabels" . | indent 8 }}
-{{- end }}
+{{- include "hbase.podLabels" (dict "context" . "component" .Values.tephra) | indent 8 }}
       annotations:
-      {{ include "common.metrics.annotations" (dict "metrics" .Values.all.metrics "port" "9404" "container_name" "tephra" "filter" .Values.tephra.agentMetricsFilter) | indent 8 }}
+        {{- include "hbase.podAnnotations" (dict "context" . "component" .Values.tephra "metrics" (include "common.metrics.annotations" (dict "metrics" .Values.all.metrics "port" "9404" "container_name" "tephra" "filter" .Values.tephra.agentMetricsFilter) | fromYaml)) | nindent 8 }}
     spec:
       {{- include "hbase.image.pullSecret.name" (dict "images" (list .Values.all.image) "context" $) | nindent 6 }}
       {{- if .Values.serviceAccount.create }}
@@ -170,26 +168,13 @@ spec:
       {{- end }}
     {{- end }}
     {{- $sizingAffinity := include "common.sizing.hbase.tephra.affinityConfig" . | fromYaml -}}
-    {{- if or .Values.all.affinity .Values.tephra.affinity $sizingAffinity }}
+    {{- with include "common.scheduling.infraAffinity" (dict "layers" (list .Values.tephra.affinity .Values.all.affinity) "generated" $sizingAffinity "context" $) }}
       affinity:
-      {{- with $sizingAffinity }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.all.affinity }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tephra.affinity }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- . | nindent 8 }}
     {{- end }}
-    {{- if or .Values.all.tolerations .Values.tephra.tolerations }}
+    {{- with include "common.scheduling.tolerations" (dict "layers" (list .Values.tephra.tolerations .Values.all.tolerations) "context" $) }}
       tolerations:
-      {{- with .Values.all.tolerations }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tephra.tolerations }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- . | nindent 8 }}
     {{- end }}
     {{- if eq (include "hbase.deployment.mode" .) "Mono" }}
   volumeClaimTemplates:

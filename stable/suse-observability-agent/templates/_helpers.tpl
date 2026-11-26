@@ -424,27 +424,6 @@ Custom certificates validation - fail if both configMapName and pemData are prov
 {{- end -}}
 
 {{/*
-Helpers for remote kube cache service (used by process-agent pod-correlation)
-*/}}
-{{- define "stackstate-k8s-agent.remoteKubeCache.serviceName" -}}
-{{- printf "%s-remote-kube-cache" .Release.Name -}}
-{{- end -}}
-
-{{- define "stackstate-k8s-agent.remoteKubeCache.grpcPort" -}}
-50055
-{{- end -}}
-
-{{- define "stackstate-k8s-agent.remoteKubeCache.address" -}}
-{{- printf "%s:%s" (include "stackstate-k8s-agent.remoteKubeCache.serviceName" .) (include "stackstate-k8s-agent.remoteKubeCache.grpcPort" .) -}}
-{{- end -}}
-
-{{- define "stackstate-k8s-agent.processAgent.podCorrelation.remoteCache.enabled" -}}
-{{- if and .Values.nodeAgent.enabled .Values.nodeAgent.containers.processAgent.enabled .Values.processAgent.podCorrelation.enabled .Values.processAgent.podCorrelation.remoteCache }}
-true
-{{- end }}
-{{- end -}}
-
-{{/*
 Determine whether the cluster collector should be deployed.
 True when OTel is enabled and the collector is explicitly enabled.
 */}}
@@ -462,6 +441,12 @@ true
 
 {{- define "stackstate-k8s-agent.nodeCollector.memoryMiB" -}}
 {{- include "stackstate-k8s-agent.memoryMiB" (dict "quantity" (dig "limits" "memory" "" .Values.otel.nodeCollector.resources) "field" "otel.nodeCollector.resources.limits.memory" "purpose" "OTel node collector" "min" 3) -}}
+{{- end -}}
+
+{{- define "stackstate-k8s-agent.observabilityCrds.install" -}}
+{{- if and (include "stackstate-k8s-agent.otel.enabled" .) .Values.installCrds }}
+true
+{{- end }}
 {{- end -}}
 
 {{/*
@@ -783,7 +768,7 @@ The marker should only exist when at least one product-facing OTel integration
 path is active; otel.enabled=true with all subcomponents disabled is not enough.
 */}}
 {{- define "stackstate-k8s-agent.otelMarkerCrd.enabled" -}}
-{{- if or (include "stackstate-k8s-agent.otelTelemetryGateway.enabled" .) (include "stackstate-k8s-agent.otelPrometheusScraping.enabled" .) }}
+{{- if and (include "stackstate-k8s-agent.observabilityCrds.install" .) (or (include "stackstate-k8s-agent.otelTelemetryGateway.enabled" .) (include "stackstate-k8s-agent.otelPrometheusScraping.enabled" .)) }}
 true
 {{- end }}
 {{- end -}}

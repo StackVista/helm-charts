@@ -23,9 +23,15 @@ spec:
     metadata:
       labels:
         app: {{ include "common.fullname.short" . }}-kafkaup
-        {{- include "kafkaup-operator.commonLabels" . | nindent 8 }}
+        {{- $podLabels := mergeOverwrite (dict) (include "kafkaup-operator.commonLabels" . | fromYaml) (.Values.podLabels | default dict) }}
+        {{- range $key, $value := omit $podLabels "app" }}
+        {{ $key | quote }}: {{ $value | quote }}
+        {{- end }}
       annotations:
-        {{ include "kafkaup-operator.checksum-configs" . | nindent 8 }}
+        {{- $podAnnotations := mergeOverwrite (dict) (.Values.podAnnotations | default dict) (include "kafkaup-operator.checksum-configs" . | fromYaml) }}
+        {{- range $key, $value := $podAnnotations }}
+        {{ $key | quote }}: {{ $value | quote }}
+        {{- end }}
     spec:
       serviceAccountName: {{ include "kafkaup-operator.serviceaccount.fullname" . }}
       {{- include "kafkaup.image.pullSecret.name" . | nindent 6 }}
@@ -54,18 +60,14 @@ spec:
       nodeSelector:
 {{ toYaml .Values.nodeSelector | indent 8 }}
 {{- end }}
-{{- if .Values.tolerations }}
+      {{- with include "common.scheduling.tolerations" (dict "layers" (list .Values.tolerations) "context" $) }}
       tolerations:
-{{ toYaml .Values.tolerations | indent 8 }}
-{{- end }}
-{{- $sizingAffinity := include "common.sizing.kafkaup-operator.affinityConfig" . | fromYaml -}}
-{{- $finalAffinity := .Values.affinity | default dict -}}
-{{- if and (not .Values.affinity) $sizingAffinity -}}
-  {{- $finalAffinity = $sizingAffinity -}}
-{{- end -}}
-{{- if $finalAffinity }}
-      affinity: {{- include "common.tplvalues.render" (dict "value" $finalAffinity "context" $) | nindent 8 }}
-{{- end }}
+        {{- . | nindent 8 }}
+      {{- end }}
+      {{- $generated := include "common.sizing.kafkaup-operator.affinityConfig" . | fromYaml -}}
+      {{- with include "common.scheduling.infraAffinity" (dict "layers" (list .Values.affinity) "generated" $generated "context" $) }}
+      affinity: {{- include "common.tplvalues.render" (dict "value" (fromYaml .) "context" $) | nindent 8 }}
+      {{- end }}
 {{- if .Values.securityContext.enabled }}
       securityContext: {{- omit .Values.securityContext "enabled" | toYaml | nindent 8 }}
 {{- end }}

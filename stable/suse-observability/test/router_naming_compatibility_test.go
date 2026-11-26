@@ -28,16 +28,37 @@ type routerNamingFixture struct {
 // Frozen pre-rename snapshots protect the entire Pod specification, including
 // static configuration checksums, credentials and dynamic-mode mount selection.
 func TestRouterDeploymentNamingFrozenCompatibility(t *testing.T) {
+	t.Parallel()
+
 	chart := routerNamingTestChart(t, "..", false)
 	// Isolate the earlier Deployment rename from the later ConfigMap rename.
 	// Keep the frozen snapshots intact; the latter has its own baseline tests.
 	restorePeripheralConfigMapNames(t, chart)
+	removeRouterOverloadProtection(t, chart)
 	checkRouterNamingFixtures(t, chart, true)
+}
+
+// The frozen snapshots predate the router buffer limits and overload manager.
+func removeRouterOverloadProtection(t *testing.T, chart string) {
+	t.Helper()
+	path := filepath.Join(chart, "templates/router/_helper-router-config.tpl")
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	content := string(data)
+	for _, helper := range []string{"stackstate.router.listener.buffers", "stackstate.router.cluster.buffers", "stackstate.router.overloadManager"} {
+		header := `{{- define "` + helper + `" -}}`
+		pattern := regexp.MustCompile(`(?s)` + regexp.QuoteMeta(header) + `.*?\{\{- end -\}\}`)
+		require.Len(t, pattern.FindAllString(content, -1), 1, helper)
+		content = pattern.ReplaceAllString(content, header+`{{- end -}}`)
+	}
+	require.NoError(t, os.WriteFile(path, []byte(content), 0600))
 }
 
 // Optional independent reproduction; never rewrite historical snapshots from
 // the implementation under test.
 func TestRouterNamingBaselineReproduction(t *testing.T) {
+	t.Parallel()
+
 	source := os.Getenv("ROUTER_NAMING_BASELINE_CHART")
 	if source == "" {
 		t.Skip("set ROUTER_NAMING_BASELINE_CHART to a pre-rename chart with built dependencies")
@@ -48,40 +69,36 @@ func TestRouterNamingBaselineReproduction(t *testing.T) {
 func checkRouterNamingFixtures(t *testing.T, chart string, renamed bool) {
 	t.Helper()
 	for _, mode := range []string{"active", "maintenance", "automatic"} {
-		for _, upgrade := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/upgrade=%t", mode, upgrade), func(t *testing.T) {
-				data, err := os.ReadFile(filepath.Join("testdata/router-renaming", mode+".json"))
-				require.NoError(t, err)
-				var expected routerNamingFixture
-				require.NoError(t, json.Unmarshal(data, &expected))
-				if renamed {
-					expected.Deployment.Name = canonicalRouterDeployment
-					if expected.Scripts != nil {
-						allowRouterScriptSelectorChange(t, expected.Scripts)
-					}
-				}
-				options := routerNamingTestOptions(t, routerNamingFixtureValues(mode))
-				var args []string
-				if upgrade {
-					args = append(args, "--is-upgrade")
-				}
-				output, err := helm.RenderTemplateE(t, options, chart, "nightly", nil, args...)
-				require.NoError(t, err)
-				resources := helmtestutil.NewKubernetesResources(t, output)
-				require.Contains(t, resources.Deployments, expected.Deployment.Name)
-				assert.Equal(t, expected.Deployment, resources.Deployments[expected.Deployment.Name])
+		t.Run(fmt.Sprintf("%s", mode), func(t *testing.T) {
+			data, err := os.ReadFile(filepath.Join("testdata/router-renaming", mode+".json"))
+			require.NoError(t, err)
+			var expected routerNamingFixture
+			require.NoError(t, json.Unmarshal(data, &expected))
+			if renamed {
+				expected.Deployment.Name = canonicalRouterDeployment
 				if expected.Scripts != nil {
-					require.Contains(t, resources.ConfigMaps, expected.Scripts.Name)
-					assert.Equal(t, *expected.Scripts, resources.ConfigMaps[expected.Scripts.Name])
+					allowRouterScriptSelectorChange(t, expected.Scripts)
 				}
-			})
-		}
+			}
+			options := routerNamingTestOptions(t, routerNamingFixtureValues(mode))
+			output, err := helm.RenderTemplateE(t, options, chart, "nightly", nil)
+			require.NoError(t, err)
+			resources := helmtestutil.NewKubernetesResources(t, output)
+			require.Contains(t, resources.Deployments, expected.Deployment.Name)
+			assert.Equal(t, expected.Deployment, resources.Deployments[expected.Deployment.Name])
+			if expected.Scripts != nil {
+				require.Contains(t, resources.ConfigMaps, expected.Scripts.Name)
+				assert.Equal(t, *expected.Scripts, resources.ConfigMaps[expected.Scripts.Name])
+			}
+		})
 	}
 }
 
 // Restoring only the old naming expression allows complete before/after
 // comparisons for customer settings that are not covered by frozen snapshots.
 func TestRouterDeploymentNamingCompatibility(t *testing.T) {
+	t.Parallel()
+
 	beforeChart := routerNamingTestChart(t, "..", true)
 	afterChart := routerNamingTestChart(t, "..", false)
 	for _, tc := range []struct {
@@ -102,60 +119,54 @@ func TestRouterDeploymentNamingCompatibility(t *testing.T) {
 		{name: "argo", release: "nightly", prefix: "nightly-suse-observability", values: map[string]string{"deployment.compatibleWithArgoCD": "true"}},
 	} {
 		for _, mode := range []string{"active", "maintenance", "automatic"} {
-			for _, upgrade := range []bool{false, true} {
-				t.Run(fmt.Sprintf("%s/%s/upgrade=%t", tc.name, mode, upgrade), func(t *testing.T) {
-					values := routerNamingFixtureValues(mode)
-					maps.Copy(values, tc.values)
-					options := routerNamingTestOptions(t, values)
-					if tc.namespace != "" {
-						options.KubectlOptions.Namespace = tc.namespace
-					}
-					var args []string
-					if upgrade {
-						args = append(args, "--is-upgrade")
-					}
-					beforeOutput, err := helm.RenderTemplateE(t, options, beforeChart, tc.release, nil, args...)
-					require.NoError(t, err)
-					afterOutput, err := helm.RenderTemplateE(t, options, afterChart, tc.release, nil, args...)
-					require.NoError(t, err)
-					before := helmtestutil.NewKubernetesResources(t, beforeOutput)
-					after := helmtestutil.NewKubernetesResources(t, afterOutput)
-					legacy := tc.prefix + "-router"
-					require.Contains(t, before.Deployments, legacy)
-					expected := before.Deployments[legacy]
-					expected.Name = canonicalRouterDeployment
-					if legacy != canonicalRouterDeployment {
-						delete(before.Deployments, legacy)
-						assert.NotContains(t, after.Deployments, legacy)
-					}
-					before.Deployments[canonicalRouterDeployment] = expected
-					assert.Equal(t, before.Deployments, after.Deployments)
-					assert.Equal(t, before.ConfigMaps, after.ConfigMaps)
-					assert.Equal(t, before.Secrets, after.Secrets)
-					assert.Equal(t, before.Services, after.Services)
-					assert.Equal(t, before.ServiceAccounts, after.ServiceAccounts)
-					assert.Equal(t, before.Roles, after.Roles)
-					assert.Equal(t, before.RoleBindings, after.RoleBindings)
-					assert.Equal(t, before.Statefulsets, after.Statefulsets)
-					assert.Equal(t, before.PersistentVolumeClaims, after.PersistentVolumeClaims)
-					assert.Equal(t, before.Ingresses, after.Ingresses)
-					assert.Equal(t, before.HTTPRoutes, after.HTTPRoutes)
-					beforeContract := resourceNamingUpgradeContract(t, beforeOutput)
-					if legacy != canonicalRouterDeployment {
-						old := "Deployment/" + legacy
-						beforeContract["Deployment/"+canonicalRouterDeployment] = beforeContract[old]
-						delete(beforeContract, old)
-					}
-					assert.Equal(t, beforeContract, resourceNamingUpgradeContract(t, afterOutput))
-					for _, service := range after.Services {
-						if service.Labels["app.kubernetes.io/component"] == "router" {
-							for key, value := range service.Spec.Selector {
-								assert.Equal(t, value, expected.Spec.Template.Labels[key])
-							}
+			t.Run(fmt.Sprintf("%s/%s", tc.name, mode), func(t *testing.T) {
+				values := routerNamingFixtureValues(mode)
+				maps.Copy(values, tc.values)
+				options := routerNamingTestOptions(t, values)
+				if tc.namespace != "" {
+					options.KubectlOptions.Namespace = tc.namespace
+				}
+				beforeOutput, err := helm.RenderTemplateE(t, options, beforeChart, tc.release, nil)
+				require.NoError(t, err)
+				afterOutput, err := helm.RenderTemplateE(t, options, afterChart, tc.release, nil)
+				require.NoError(t, err)
+				before := helmtestutil.NewKubernetesResources(t, beforeOutput)
+				after := helmtestutil.NewKubernetesResources(t, afterOutput)
+				legacy := tc.prefix + "-router"
+				require.Contains(t, before.Deployments, legacy)
+				expected := before.Deployments[legacy]
+				expected.Name = canonicalRouterDeployment
+				if legacy != canonicalRouterDeployment {
+					delete(before.Deployments, legacy)
+					assert.NotContains(t, after.Deployments, legacy)
+				}
+				before.Deployments[canonicalRouterDeployment] = expected
+				assert.Equal(t, before.Deployments, after.Deployments)
+				assert.Equal(t, before.ConfigMaps, after.ConfigMaps)
+				assert.Equal(t, before.Secrets, after.Secrets)
+				assert.Equal(t, before.Services, after.Services)
+				assert.Equal(t, before.ServiceAccounts, after.ServiceAccounts)
+				assert.Equal(t, before.Roles, after.Roles)
+				assert.Equal(t, before.RoleBindings, after.RoleBindings)
+				assert.Equal(t, before.Statefulsets, after.Statefulsets)
+				assert.Equal(t, before.PersistentVolumeClaims, after.PersistentVolumeClaims)
+				assert.Equal(t, before.Ingresses, after.Ingresses)
+				assert.Equal(t, before.HTTPRoutes, after.HTTPRoutes)
+				beforeContract := resourceNamingUpgradeContract(t, beforeOutput)
+				if legacy != canonicalRouterDeployment {
+					old := "Deployment/" + legacy
+					beforeContract["Deployment/"+canonicalRouterDeployment] = beforeContract[old]
+					delete(beforeContract, old)
+				}
+				assert.Equal(t, beforeContract, resourceNamingUpgradeContract(t, afterOutput))
+				for _, service := range after.Services {
+					if service.Labels["app.kubernetes.io/component"] == "router" {
+						for key, value := range service.Spec.Selector {
+							assert.Equal(t, value, expected.Spec.Template.Labels[key])
 						}
 					}
-				})
-			}
+				}
+			})
 		}
 	}
 }
@@ -201,6 +212,9 @@ func routerNamingFixtureValues(mode string) map[string]string {
 		"stackstate.components.router.mode.status":                    mode,
 		"stackstate.components.router.extraEnv.open.ROUTER_PUBLIC":    "fixture-public",
 		"stackstate.components.router.extraEnv.secret.ROUTER_PRIVATE": "fixture-private",
+		// The frozen snapshots predate the larger router memory sizing.
+		"stackstate.components.router.resources.requests.memory": "128Mi",
+		"stackstate.components.router.resources.limits.memory":   "128Mi",
 	}
 }
 

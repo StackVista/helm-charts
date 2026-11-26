@@ -91,8 +91,12 @@ spec:
   template:
     metadata:
       annotations:
-        {{- include "common.metrics.annotations" (dict "metrics" .Values.stackstate.components.all.metrics "port" "8429" "container_name" "vmagent" "filter" (include "stackstate.vmagent.agentMetricsFilter" .)) | indent 8 }}
-        {{- include "stackstate.vmagent.configmap.checksum" . | nindent 8 }}
+        {{- $metrics := include "common.metrics.annotations" (dict "metrics" .Values.stackstate.components.all.metrics "port" "8429" "container_name" "vmagent" "filter" (include "stackstate.vmagent.agentMetricsFilter" .)) | fromYaml }}
+        {{- $extraAnnotations := include "stackstate.component.podExtraAnnotations" (merge (dict "Name" "vmagent") .) | fromYaml }}
+        {{- $annotations := mergeOverwrite (dict) $metrics $extraAnnotations (include "stackstate.vmagent.configmap.checksum" . | fromYaml) }}
+        {{- range $key, $value := $annotations }}
+        {{ $key | quote }}: {{ $value | quote }}
+        {{- end }}
       labels:
         app.kubernetes.io/component: vmagent
         {{- include "suse-observability.labels.global" . | nindent 8 }}
@@ -116,14 +120,9 @@ spec:
       affinity:
         {{- $affinity | nindent 8 }}
     {{- end }}
-    {{- if or .Values.stackstate.components.all.tolerations .Values.stackstate.components.vmagent.tolerations }}
+    {{- with include "suse-observability.tolerations" (dict "layers" (list .Values.stackstate.components.vmagent.tolerations .Values.stackstate.components.all.tolerations) "context" .) }}
       tolerations:
-      {{- with .Values.stackstate.components.all.tolerations }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.stackstate.components.vmagent.tolerations }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- . | nindent 8 }}
     {{- end }}
     {{- if .Values.stackstate.components.all.securityContext.enabled }}
       securityContext: {{- omit .Values.stackstate.components.all.securityContext "enabled" | toYaml | nindent 8 }}

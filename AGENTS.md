@@ -21,8 +21,7 @@ helm-charts/
 │   ├── clickhouse/
 │   └── ...                     # Pinned as version: "*" by consumers; no version bumps needed
 ├── helmtestutil/               # Go test utilities
-├── .github/workflows/          # Active GitHub CI and publication workflows
-├── .gitlab-ci.jsonnet          # Historical GitLab configuration
+├── .github/workflows/          # GitHub CI and publication workflows
 ├── .pre-commit-config.yaml     # Pre-commit hooks
 └── go.mod                      # Go module for tests
 ```
@@ -34,8 +33,32 @@ The split between `stable/` and `local/` is defined in
 
 Changes to a chart under `local/` trigger CI for the parents listed in the dependency
 catalog. Local charts use wildcard dependency versions and need no version bump.
-For stable chart changes, use `scripts/bump-chart-version/bump_chart_version.py`;
-it bumps the selected chart and regenerates its README.
+The platform publisher manages the `suse-observability` prerelease; ordinary image
+adoption does not allocate a platform version on a branch. For stable charts that
+require a branch bump, use `scripts/bump-chart-version/bump_chart_version.py`;
+it bumps the selected chart and regenerates its README, without a dependency cascade.
+
+## CVE adoption ownership
+
+CVE producer workers must not edit this repository or its public mirror, open
+adoption PRs or dispatch chart-mutating workflows. They may read source and test
+disposable renders with external values overrides. They have standing approval to
+publish ready subcomponents through normal component release workflows;
+missing releases or unsupported names must be fixed in the producer.
+
+The CVE planner has standing approval to run existing Updatecli adoption and merge
+verified normal-update PRs with their normal publication side effects, reusing
+automatic work and batching compatible ready releases. Required reviews use the
+existing reviewer path; never self-approve or weaken protection. Only an explicit
+assignment to repair a demonstrated updater/template defect permits a CVE worker
+to change chart source and necessary tests/docs. It does not permit routine image
+bumps or candidate-pin restoration. Reviewers do not push corrections themselves.
+Other source merges retain their approval boundaries. Final platform and agent-chart
+releases stay with the existing release owner and runbooks; human review of the actual
+release PR counts as approval without a second confirmation. Agent images are
+subcomponents. CVE roles do not execute final chart releases or their deployment side
+effects.
+Read [UPDATECLI.md](UPDATECLI.md) for evaluation, failure routing and apply behavior.
 
 ## Build & Test Commands
 
@@ -96,12 +119,29 @@ pre-commit run helmlint --all-files
 ### Helm Templates
 
 - Use `.helmignore` to exclude test files from packaged charts
-- Document values in `values.yaml` using helm-docs comment format:
+- Document values in `values.yaml` using helm-docs comment format. In `stable/` charts
+  that are classified (#429; currently `suse-observability`), every value also needs a
+  support level on the line after its description:
   ```yaml
-  # key.subkey -- Description of the value.
   key:
-    subkey: "default-value"
+    # key.public -- Description of the value.
+    # @section -- Public
+    public: "default-value"
+    # key.internal -- Description of the value.
+    # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+    internal: "default-value"
   ```
+  - `@section -- Public`: a supported setting, listed in the README. Renames and removals
+    need a deprecation period and a release note.
+  - `@ignored ...`: internal (wiring, per-image settings, most replica counts, JVM sizing,
+    deprecated and debug values), hidden from the README.
+  - Describe a block such as `resources` once with one marker, or describe and mark each
+    value inside it, never both.
+  - A subchart value users are told to set must be declared in the parent `values.yaml`
+    with the subchart's default, or helm-docs drops its description.
+  - The marker meanings are in the header of `stable/suse-observability/values.yaml`; which
+    values are public (resources, scheduling, pod metadata, PDBs, log levels, documented
+    settings) is defined in #429.
 - README.md files are auto-generated from `README.md.gotmpl` using helm-docs
 - Do NOT manually edit README.md files in chart directories
 
@@ -263,7 +303,7 @@ This test file demonstrates:
 
 ## CI/CD Notes
 
-- GitHub Actions is the active CI and publisher; GitLab configuration is historical.
+- GitHub Actions is the CI and publisher.
 - Pre-commit hooks run: helm lint, shellcheck, helm-docs, jsonnet formatting
 - CI validates with: yamale, yamllint, kubeconform, helm lint
 

@@ -17,7 +17,7 @@ env:
   value: {{ template "common.fullname.short" . }}-stackgraph:2182
 {{- end }}
 - name: "JAVA_TOOL_OPTIONS"
-  value: "-XX:InitialRAMPercentage=70.0 -XX:MaxRAMPercentage=70.0"
+  value: "-XX:InitialRAMPercentage=70.0 -XX:MaxRAMPercentage=70.0 -XX:-UseBASE64Intrinsics"
 {{- $sizingResources := include "common.sizing.hbase.console.resources" . | trim -}}
 {{- $sizingResourcesDict := fromYaml $sizingResources }}
 {{- $evaluatedResources := merge (dict) .Values.console.resources $sizingResourcesDict }}
@@ -58,9 +58,10 @@ spec:
         app.kubernetes.io/component: console
         app.kubernetes.io/instance: {{ .Release.Name | quote }}
         app.kubernetes.io/name: {{ template "common.name" . }}
-{{- if .Values.global.commonLabels }}
-{{- include "hbase.podLabels" . | indent 8 }}
-{{- end }}
+{{- include "hbase.podLabels" (dict "context" . "component" .Values.console) | indent 8 }}
+      {{- with (include "hbase.podAnnotations" (dict "context" . "component" .Values.console)) }}
+      annotations:{{ . | nindent 8 }}
+      {{- end }}
     spec:
       {{- include "hbase.image.pullSecret.name" (dict "images" (list .Values.all.image) "context" $) | nindent 6 }}
     {{- if .Values.serviceAccount.create }}
@@ -81,26 +82,13 @@ spec:
       {{- end }}
     {{- end }}
     {{- $sizingAffinity := include "common.sizing.hbase.console.affinityConfig" . | fromYaml -}}
-    {{- if or .Values.all.affinity .Values.console.affinity $sizingAffinity }}
+    {{- with include "common.scheduling.infraAffinity" (dict "layers" (list .Values.console.affinity .Values.all.affinity) "generated" $sizingAffinity "context" $) }}
       affinity:
-      {{- with $sizingAffinity }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.all.affinity }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.console.affinity }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- . | nindent 8 }}
     {{- end }}
-    {{- if or .Values.all.tolerations .Values.console.tolerations }}
+    {{- with include "common.scheduling.tolerations" (dict "layers" (list .Values.console.tolerations .Values.all.tolerations) "context" $) }}
       tolerations:
-      {{- with .Values.all.tolerations }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.console.tolerations }}
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
+        {{- . | nindent 8 }}
     {{- end }}
 {{- end -}}
 

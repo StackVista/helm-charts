@@ -63,7 +63,7 @@ image:
   # image.repository -- Keycloak image repository (StackState build FROM the upstream/Rancher Keycloak image)
   repository: stackstate/keycloak
   # image.tag -- Keycloak image tag
-  tag: 26.7.0-main-af703171
+  tag: 26.8.2-main-d13347b0
   # image.digest -- Keycloak image digest in the way sha256:aa.... Overrides the tag when set
   digest: ""
   # image.pullPolicy -- Keycloak image pull policy
@@ -104,6 +104,8 @@ httpRelativePath: "/"
 command: []
 # args -- Override the default container args. Defaults to ["start", "--optimized"] when empty.
 args: []
+# javaOptsAppend -- Extra JVM options appended to JAVA_OPTS_APPEND
+javaOptsAppend: ""
 # extraEnvVars -- Extra environment variables for the Keycloak container (list of name/value). The StackState image reads KEYCLOAK_BASE_URL and USERCREATE_EVENT_LISTENER_CLIENT_NAME_PREFIX from here.
 extraEnvVars: []
 # extraEnvVarsConfigMapData -- Extra key/value pairs merged into the chart-managed env-vars ConfigMap
