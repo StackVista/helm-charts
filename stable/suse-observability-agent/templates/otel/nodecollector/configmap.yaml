@@ -131,6 +131,14 @@ data:
                   action: drop
                 - regex: id|image|name
                   action: labeldrop
+                - source_labels: [device]
+                  regex: /dev/(.+)
+                  target_label: device
+                  replacement: $$1
+                - source_labels: [device]
+                  regex: (.+)
+                  target_label: device_name
+                  replacement: $$1
 
       prometheus/kubelet:
         config:
