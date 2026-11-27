@@ -424,6 +424,14 @@ data:
         check_interval: 5s
         limit_percentage: 80
         spike_limit_percentage: 25
+      transform/pod-level:
+        error_mode: ignore
+        metric_statements:
+          # k8sattributes copies a single-container pod's container metadata onto pod-level resources; mark them so
+          # the shape layer can drop it again, as Agent V2 reports pod metrics without container tags.
+          - context: resource
+            statements:
+              - set(attributes["sts.pod_level"], true) where attributes["k8s.pod.uid"] != nil and attributes["k8s.container.name"] == nil
       k8sattributes:
         auth_type: serviceAccount
         passthrough: false
@@ -578,6 +586,12 @@ data:
         metric_statements:
           - context: resource
             statements:
+              - delete_key(attributes, "k8s.container.name") where attributes["sts.pod_level"] == true
+              - delete_key(attributes, "container.id") where attributes["sts.pod_level"] == true
+              - delete_key(attributes, "container.image.name") where attributes["sts.pod_level"] == true
+              - delete_key(attributes, "container.image.tag") where attributes["sts.pod_level"] == true
+              - delete_key(attributes, "container.image.repo_digests") where attributes["sts.pod_level"] == true
+              - delete_key(attributes, "sts.pod_level")
               - set(attributes["cluster_name"], attributes["k8s.cluster.name"]) where attributes["k8s.cluster.name"] != nil
               - set(attributes["namespace"], attributes["k8s.namespace.name"]) where attributes["k8s.namespace.name"] != nil
               - set(attributes["pod_name"], attributes["k8s.pod.name"]) where attributes["k8s.pod.name"] != nil
@@ -703,7 +717,7 @@ data:
       pipelines:
         metrics/native:
           receivers: [kubeletstats, prometheus/cadvisor, prometheus/kubelet, prometheus/probes, prometheus/slis, hostmetrics]
-          processors: [memory_limiter, k8sattributes, transform/node-identity, cumulativetodelta, deltatorate, transform/resource-compat, transform/agent-v2-labels, filter/contract, batch]
+          processors: [memory_limiter, transform/pod-level, k8sattributes, transform/node-identity, cumulativetodelta, deltatorate, transform/resource-compat, transform/agent-v2-labels, filter/contract, batch]
           exporters: [otlphttp/suse-observability{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
         metrics/self:
           receivers: [prometheus/self]

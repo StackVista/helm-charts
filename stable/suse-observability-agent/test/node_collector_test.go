@@ -109,14 +109,14 @@ func TestNodeCollectorEnabled(t *testing.T) {
 	for _, receiver := range []string{"kubeletstats", "prometheus/cadvisor", "prometheus/kubelet", "prometheus/probes", "prometheus/slis", "hostmetrics"} {
 		assert.Contains(t, config.Receivers, receiver)
 	}
-	for _, processor := range []string{"memory_limiter", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/contract", "batch"} {
+	for _, processor := range []string{"memory_limiter", "transform/pod-level", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/contract", "batch"} {
 		assert.Contains(t, config.Processors, processor)
 	}
 	assert.Contains(t, config.Exporters, "otlphttp/suse-observability")
 	assert.Contains(t, config.Exporters, "debug")
 	assert.Contains(t, config.Extensions, "pprof")
 	assert.Contains(t, config.Service.Extensions, "pprof")
-	assert.Equal(t, []string{"memory_limiter", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/contract", "batch"},
+	assert.Equal(t, []string{"memory_limiter", "transform/pod-level", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/contract", "batch"},
 		config.Service.Pipelines["metrics/native"].Processors)
 	assert.Equal(t, []string{"otlphttp/suse-observability"}, config.Service.Pipelines["metrics/native"].Exporters)
 	assert.Equal(t, []string{"otlphttp/suse-observability"}, config.Service.Pipelines["metrics/self"].Exporters)
@@ -440,4 +440,28 @@ func TestNodeCollectorCadvisorKeepsMappedSeriesOnly(t *testing.T) {
 		}
 	}
 	assert.False(t, keep.MatchString("container_blkio_device_usage_total"))
+}
+
+// k8sattributes falls back to a single-container pod's container for pod-level resources; Agent V2 reports those
+// metrics, such as ephemeral storage, per pod.
+func TestNodeCollectorPodLevelResourcesWithoutContainer(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	processors := config.Service.Pipelines["metrics/native"].Processors
+	assert.Less(t, indexOf(processors, "transform/pod-level"), indexOf(processors, "k8sattributes"))
+	assert.Contains(t, transformStatements(config, "transform/pod-level"),
+		`set(attributes["sts.pod_level"], true) where attributes["k8s.pod.uid"] != nil and attributes["k8s.container.name"] == nil`)
+	statements := transformStatements(config, "transform/agent-v2-labels")
+	for _, attribute := range []string{"k8s.container.name", "container.id", "container.image.name", "container.image.tag", "container.image.repo_digests"} {
+		assert.Contains(t, statements, `delete_key(attributes, "`+attribute+`") where attributes["sts.pod_level"] == true`)
+	}
+	assert.Less(t, indexOf(statements, `delete_key(attributes, "sts.pod_level")`), indexOf(statements, `set(attributes["container"], attributes["k8s.container.name"]) where attributes["k8s.container.name"] != nil`))
+}
+
+func indexOf[T comparable](items []T, item T) int {
+	for i, candidate := range items {
+		if candidate == item {
+			return i
+		}
+	}
+	return -1
 }
