@@ -355,17 +355,16 @@ func TestNodeCollectorScrapeOnlyLabelsRemoved(t *testing.T) {
 	}
 }
 
-// Agent V2 labels block devices by kernel name, as both device and device_name.
-func TestNodeCollectorCadvisorDeviceNames(t *testing.T) {
+// Agent V2's container check names block devices by kernel name, as device and device_name; its kubelet check
+// keeps cAdvisor's /dev path for kubernetes.io.*.
+func TestNodeCollectorContainerIODeviceNames(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
-	var targets []string
+	statements := transformStatements(config, "transform/resource-compat")
+	assert.Contains(t, statements, `replace_pattern(attributes["device"], "^/dev/", "") where IsMatch(metric.name, "^container[.]io[.]")`)
+	assert.Contains(t, statements, `set(attributes["device_name"], attributes["device"]) where IsMatch(metric.name, "^container[.]io[.]") and attributes["device"] != nil`)
 	for _, rule := range relabelRules(nodeCollectorScrapes(config)["prometheus/cadvisor"]) {
-		if labels, ok := rule["source_labels"].([]any); ok && len(labels) == 1 && labels[0] == "device" {
-			targets = append(targets, rule["target_label"].(string)+"="+rule["regex"].(string)+">"+rule["replacement"].(string))
-		}
+		assert.NotEqual(t, "device", rule["target_label"])
 	}
-	// The collector expands $$ to a literal $ before the Prometheus receiver sees the rule.
-	assert.Equal(t, []string{"device=/dev/(.+)>$$1", "device_name=(.+)>$$1"}, targets)
 }
 
 func transformStatements(config nodeCollectorConfig, processor string) []any {
