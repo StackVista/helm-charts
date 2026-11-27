@@ -8,11 +8,18 @@
   "container.io.write.operations"
   "container.memory.cache"
   "container.memory.limit"
+  "container.memory.major_page_faults"
   "container.memory.oom_events"
+  "container.memory.page_faults"
   "container.memory.rss"
   "container.memory.swap"
   "container.memory.usage"
   "container.memory.working_set"
+  "container.net.rcvd"
+  "container.net.rcvd.packets"
+  "container.net.sent"
+  "container.net.sent.packets"
+  "container.uptime"
   "kubernetes.cpu.cfs.periods"
   "kubernetes.cpu.cfs.throttled.periods"
   "kubernetes.cpu.cfs.throttled.seconds"
@@ -59,8 +66,12 @@
   "kubernetes.memory.usage"
   "kubernetes.memory.usage_pct"
   "kubernetes.memory.working_set"
+  "kubernetes.network.rx_bytes"
   "kubernetes.network.rx_dropped"
+  "kubernetes.network.rx_errors"
+  "kubernetes.network.tx_bytes"
   "kubernetes.network.tx_dropped"
+  "kubernetes.network.tx_errors"
   "kubernetes.readiness_probe.failure.total"
   "kubernetes.readiness_probe.success.total"
   "kubernetes.readiness_probe.unknown.total"
@@ -104,6 +115,8 @@ data:
           k8s.container.memory_limit_utilization:
             enabled: true
           k8s.container.ephemeral_storage.usage:
+            enabled: true
+          container.uptime:
             enabled: true
 
       prometheus/cadvisor:
@@ -457,6 +470,10 @@ data:
               - delete_key(attributes, "k8s.cluster.name")
               - set(attributes["k8s.cluster.name"], "${env:K8S_CLUSTER_NAME}")
               - set(attributes["k8s.node.name"], "${env:KUBE_NODE_NAME}") where attributes["k8s.node.name"] == nil
+          # kubeletstats reports page faults as a gauge of a running count; Agent V2 sends per-interval increases.
+          - context: metric
+            statements:
+              - convert_gauge_to_sum("cumulative", true) where metric.name == "container.memory.page_faults" or metric.name == "container.memory.major_page_faults"
       transform/resource-compat:
         error_mode: ignore
         metric_statements:
@@ -478,6 +495,14 @@ data:
               - set(metric.name, "container.io.write.operations") where metric.name == "container_fs_writes_total"
               - set(metric.name, "kubernetes.network.rx_dropped") where metric.name == "container_network_receive_packets_dropped_total"
               - set(metric.name, "kubernetes.network.tx_dropped") where metric.name == "container_network_transmit_packets_dropped_total"
+              - copy_metric(name="container.net.rcvd") where metric.name == "container_network_receive_bytes_total"
+              - copy_metric(name="container.net.sent") where metric.name == "container_network_transmit_bytes_total"
+              - set(metric.name, "kubernetes.network.rx_bytes") where metric.name == "container_network_receive_bytes_total"
+              - set(metric.name, "kubernetes.network.tx_bytes") where metric.name == "container_network_transmit_bytes_total"
+              - set(metric.name, "kubernetes.network.rx_errors") where metric.name == "container_network_receive_errors_total"
+              - set(metric.name, "kubernetes.network.tx_errors") where metric.name == "container_network_transmit_errors_total"
+              - set(metric.name, "container.net.rcvd.packets") where metric.name == "container_network_receive_packets_total"
+              - set(metric.name, "container.net.sent.packets") where metric.name == "container_network_transmit_packets_total"
               - set(metric.name, "container.memory.oom_events") where metric.name == "container_oom_events_total"
               - scale_metric(1000000000.0) where metric.name == "container.cpu.usage"
               - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.network_plugin.latency.sum"
@@ -511,7 +536,15 @@ data:
             - container_fs_writes_total
             - container_network_receive_packets_dropped_total
             - container_network_transmit_packets_dropped_total
+            - container_network_receive_bytes_total
+            - container_network_transmit_bytes_total
+            - container_network_receive_errors_total
+            - container_network_transmit_errors_total
+            - container_network_receive_packets_total
+            - container_network_transmit_packets_total
             - container_oom_events_total
+            - container.memory.page_faults
+            - container.memory.major_page_faults
             - kubernetes.kubelet.evictions
             - kubernetes.kubelet.pleg.discard_events
             - kubernetes.kubelet.cpu_manager.pinning_errors_total
@@ -531,6 +564,12 @@ data:
           - container_fs_writes_total
           - container_network_receive_packets_dropped_total
           - container_network_transmit_packets_dropped_total
+          - container_network_receive_bytes_total
+          - container_network_transmit_bytes_total
+          - container_network_receive_errors_total
+          - container_network_transmit_errors_total
+          - container_network_receive_packets_total
+          - container_network_transmit_packets_total
           - container_oom_events_total
       transform/agent-v2-labels:
         error_mode: ignore

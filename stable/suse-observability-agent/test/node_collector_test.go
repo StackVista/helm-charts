@@ -265,11 +265,7 @@ func TestNodeCollectorKubeletHistogramSums(t *testing.T) {
 
 func TestNodeCollectorContractAllowlist(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
-	conditions := config.Processors["filter/contract"].(map[string]any)["metrics"].(map[string]any)["metric"].([]any)
-	require.Len(t, conditions, 1)
-	match := regexp.MustCompile(`^not IsMatch\(metric\.name, "(.+)"\)$`).FindStringSubmatch(conditions[0].(string))
-	require.Len(t, match, 2)
-	kept := regexp.MustCompile(match[1])
+	kept := contractAllowlist(t, config)
 	for _, name := range []string{"kubernetes.cpu.usage.total", "kubernetes.memory.usage_pct", "kubernetes.kubelet.evictions", "kubernetes.kubelet.pod.start.duration.sum", "kubernetes.liveness_probe.failure.total", "container.memory.working_set"} {
 		assert.True(t, kept.MatchString(name), name)
 	}
@@ -361,4 +357,58 @@ func TestNodeCollectorCadvisorDeviceNames(t *testing.T) {
 	}
 	// The collector expands $$ to a literal $ before the Prometheus receiver sees the rule.
 	assert.Equal(t, []string{"device=/dev/(.+)>$$1", "device_name=(.+)>$$1"}, targets)
+}
+
+func transformStatements(config nodeCollectorConfig, processor string) []any {
+	var statements []any
+	for _, group := range config.Processors[processor].(map[string]any)["metric_statements"].([]any) {
+		statements = append(statements, group.(map[string]any)["statements"].([]any)...)
+	}
+	return statements
+}
+
+// Agent V2 sends page faults as monotonic counts and kubernetes.network.* and container.net.* as rates.
+func TestNodeCollectorPageFaultsUptimeAndNetwork(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	deltas := config.Processors["cumulativetodelta"].(map[string]any)["include"].(map[string]any)["metrics"].([]any)
+	rates := config.Processors["deltatorate"].(map[string]any)["metrics"].([]any)
+
+	assert.Contains(t, transformStatements(config, "transform/node-identity"),
+		`convert_gauge_to_sum("cumulative", true) where metric.name == "container.memory.page_faults" or metric.name == "container.memory.major_page_faults"`)
+	for _, metric := range []string{"container.memory.page_faults", "container.memory.major_page_faults"} {
+		assert.Contains(t, deltas, metric)
+		assert.NotContains(t, rates, metric)
+	}
+
+	metrics := config.Receivers["kubeletstats"].(map[string]any)["metrics"].(map[string]any)
+	assert.Equal(t, map[string]any{"enabled": true}, metrics["container.uptime"])
+
+	statements := transformStatements(config, "transform/resource-compat")
+	for source, name := range map[string]string{
+		"container_network_receive_bytes_total":    "kubernetes.network.rx_bytes",
+		"container_network_transmit_bytes_total":   "kubernetes.network.tx_bytes",
+		"container_network_receive_errors_total":   "kubernetes.network.rx_errors",
+		"container_network_transmit_errors_total":  "kubernetes.network.tx_errors",
+		"container_network_receive_packets_total":  "container.net.rcvd.packets",
+		"container_network_transmit_packets_total": "container.net.sent.packets",
+	} {
+		assert.Contains(t, deltas, source)
+		assert.Contains(t, rates, source)
+		assert.Contains(t, statements, `set(metric.name, "`+name+`") where metric.name == "`+source+`"`)
+	}
+	assert.Contains(t, statements, `copy_metric(name="container.net.rcvd") where metric.name == "container_network_receive_bytes_total"`)
+	assert.Contains(t, statements, `copy_metric(name="container.net.sent") where metric.name == "container_network_transmit_bytes_total"`)
+
+	kept := contractAllowlist(t, config)
+	for _, name := range []string{"container.memory.page_faults", "container.memory.major_page_faults", "container.uptime", "container.net.rcvd", "container.net.rcvd.packets", "container.net.sent", "container.net.sent.packets", "kubernetes.network.rx_bytes", "kubernetes.network.tx_bytes", "kubernetes.network.rx_errors", "kubernetes.network.tx_errors"} {
+		assert.True(t, kept.MatchString(name), name)
+	}
+}
+
+func contractAllowlist(t *testing.T, config nodeCollectorConfig) *regexp.Regexp {
+	conditions := config.Processors["filter/contract"].(map[string]any)["metrics"].(map[string]any)["metric"].([]any)
+	require.Len(t, conditions, 1)
+	match := regexp.MustCompile(`^not IsMatch\(metric\.name, "(.+)"\)$`).FindStringSubmatch(conditions[0].(string))
+	require.Len(t, match, 2)
+	return regexp.MustCompile(match[1])
 }
