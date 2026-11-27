@@ -421,3 +421,23 @@ func contractAllowlist(t *testing.T, config nodeCollectorConfig) *regexp.Regexp 
 	require.Len(t, match, 2)
 	return regexp.MustCompile(match[1])
 }
+
+// metric.type is an enum in OTTL; comparing it with a string never matches.
+func TestNodeCollectorSumsConvertedToGauges(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	assert.Contains(t, transformStatements(config, "transform/agent-v2-labels"), "convert_sum_to_gauge() where metric.type == METRIC_DATA_TYPE_SUM")
+}
+
+func TestNodeCollectorCadvisorKeepsMappedSeriesOnly(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	rules := relabelRules(nodeCollectorScrapes(config)["prometheus/cadvisor"])
+	require.Equal(t, "keep", rules[0]["action"])
+	keep := regexp.MustCompile("^(?:" + rules[0]["regex"].(string) + ")$")
+	sources := regexp.MustCompile(`where metric\.name == "(container_[a-z0-9_]+)"`)
+	for _, statement := range transformStatements(config, "transform/resource-compat") {
+		if match := sources.FindStringSubmatch(statement.(string)); match != nil {
+			assert.True(t, keep.MatchString(match[1]), match[1])
+		}
+	}
+	assert.False(t, keep.MatchString("container_blkio_device_usage_total"))
+}
