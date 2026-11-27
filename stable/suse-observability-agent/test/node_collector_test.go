@@ -1,6 +1,7 @@
 package test
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 	"testing"
@@ -226,9 +227,17 @@ func TestNodeCollectorTolerationsMatchNodeAgent(t *testing.T) {
 func TestNodeCollectorOptInMetrics(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
 	metrics := config.Receivers["kubeletstats"].(map[string]any)["metrics"].(map[string]any)
-	for _, metric := range []string{"k8s.container.memory_limit_utilization", "k8s.container.ephemeral_storage.usage"} {
-		assert.Equal(t, map[string]any{"enabled": true}, metrics[metric], metric)
-	}
+	assert.Equal(t, map[string]any{"enabled": true}, metrics["k8s.container.memory_limit_utilization"])
+	assert.NotContains(t, metrics, "k8s.container.ephemeral_storage.usage")
+}
+
+// Agent V2 reports ephemeral storage per pod, from the kubelet summary's pod EphemeralStorage, which is what
+// kubeletstats reports as k8s.pod.filesystem.usage.
+func TestNodeCollectorEphemeralStoragePerPod(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	statements := transformStatements(config, "transform/resource-compat")
+	assert.Contains(t, statements, `set(metric.name, "kubernetes.ephemeral_storage.usage") where metric.name == "k8s.pod.filesystem.usage"`)
+	assert.NotContains(t, fmt.Sprint(statements), "k8s.container.ephemeral_storage.usage")
 }
 
 // Agent V2 submits these as monotonic counts: per-interval increases, not rates.
