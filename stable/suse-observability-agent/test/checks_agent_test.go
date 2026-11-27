@@ -60,6 +60,24 @@ func TestChecksAgentRunsItsOwnChecksWithoutClusterChecks(t *testing.T) {
 	assert.Contains(t, env, corev1.EnvVar{Name: "STS_CLUSTER_AGENT_ENABLED", Value: "false"})
 }
 
+func TestNodeAgentHasNoEndpointsChecksProvider(t *testing.T) {
+	values := map[string]string{"checksAgent.enabled": "true"}
+	for k, v := range checksAgentOverride {
+		values[k] = v
+	}
+	output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability-agent", &helm.Options{
+		ValuesFiles: []string{"values/minimal.yaml"},
+		SetValues:   values,
+	})
+	resources := helmtestutil.NewKubernetesResources(t, output)
+
+	daemonSet, ok := resources.DaemonSets[fullNodeAgentName]
+	require.True(t, ok, "node agent daemonset should exist")
+	for _, container := range daemonSet.Spec.Template.Spec.Containers {
+		assert.NotContains(t, envNames(container.Env), "STS_EXTRA_CONFIG_PROVIDERS", container.Name)
+	}
+}
+
 func TestChecksAgentWithoutClusterAgentRenders(t *testing.T) {
 	values := map[string]string{"checksAgent.enabled": "true"}
 	for k, v := range checksAgentOverride {

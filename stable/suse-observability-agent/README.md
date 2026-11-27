@@ -442,7 +442,7 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | checksAgent.resources.limits.memory | string | `"600Mi"` | Memory resource limits. |
 | checksAgent.resources.requests.cpu | string | `"20m"` | CPU resource requests. |
 | checksAgent.resources.requests.memory | string | `"512Mi"` | Memory resource requests. |
-| checksAgent.serviceaccount.annotations | object | `{}` | Annotations for the service account for the cluster checks pods |
+| checksAgent.serviceaccount.annotations | object | `{}` | Annotations for the service account for the checks agent pods |
 | checksAgent.skipSslValidation | bool | `false` | Set to true if self signed certificates are used. |
 | checksAgent.strategy | object | `{"type":"RollingUpdate"}` | The strategy for the Deployment object. |
 | checksAgent.tolerations | list | `[]` | Toleration labels for pod assignment. |

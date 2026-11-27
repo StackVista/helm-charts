@@ -714,7 +714,7 @@ checksAgent:
       memory: "512Mi"
 
   serviceaccount:
-    # checksAgent.serviceaccount.annotations -- Annotations for the service account for the cluster checks pods
+    # checksAgent.serviceaccount.annotations -- Annotations for the service account for the checks agent pods
     annotations: {}
 
   # checksAgent.strategy -- The strategy for the Deployment object.
