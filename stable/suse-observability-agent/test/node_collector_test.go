@@ -290,3 +290,62 @@ var randomRenderValues = regexp.MustCompile(`(?m)^(\s*(?:checksum/secret|STS_CLU
 func withoutRandomValues(output string) string {
 	return randomRenderValues.ReplaceAllString(output, "$1")
 }
+
+func relabelRules(scrape map[string]any) []map[string]any {
+	var rules []map[string]any
+	for _, rule := range scrape["metric_relabel_configs"].([]any) {
+		rules = append(rules, rule.(map[string]any))
+	}
+	return rules
+}
+
+func relabelDrops(t *testing.T, rules []map[string]any, labels []string, values ...string) bool {
+	for _, rule := range rules {
+		if rule["action"] != "drop" || len(rule["source_labels"].([]any)) != len(labels) {
+			continue
+		}
+		matches := true
+		for i, label := range rule["source_labels"].([]any) {
+			matches = matches && label == labels[i]
+		}
+		if matches && regexp.MustCompile("^(?:"+rule["regex"].(string)+")$").MatchString(strings.Join(values, ";")) {
+			return true
+		}
+	}
+	return false
+}
+
+// Agent V2 reports cAdvisor container series per container and network series per pod.
+func TestNodeCollectorCadvisorAggregatesDropped(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	rules := relabelRules(nodeCollectorScrapes(config)["prometheus/cadvisor"])
+	byContainer := []string{"__name__", "container"}
+	byPod := []string{"__name__", "pod"}
+
+	assert.True(t, relabelDrops(t, rules, byContainer, "container_memory_cache", ""))
+	assert.True(t, relabelDrops(t, rules, byContainer, "container_cpu_user_seconds_total", "POD"))
+	assert.False(t, relabelDrops(t, rules, byContainer, "container_memory_cache", "app"))
+	assert.False(t, relabelDrops(t, rules, byContainer, "container_network_receive_bytes_total", ""))
+	assert.True(t, relabelDrops(t, rules, byPod, "container_network_receive_bytes_total", ""))
+	assert.False(t, relabelDrops(t, rules, byPod, "container_network_receive_bytes_total", "web-1"))
+
+	var dropped []string
+	for _, rule := range rules {
+		if rule["action"] == "labeldrop" {
+			dropped = append(dropped, rule["regex"].(string))
+		}
+	}
+	assert.Equal(t, []string{"id|image|name"}, dropped)
+}
+
+func TestNodeCollectorScrapeOnlyLabelsRemoved(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	scrapes := nodeCollectorScrapes(config)
+	assert.Contains(t, relabelRules(scrapes["prometheus/kubelet"]), map[string]any{"regex": "uid", "action": "labeldrop"})
+	assert.Contains(t, relabelRules(scrapes["prometheus/probes"]), map[string]any{"regex": "pod_uid", "action": "labeldrop"})
+
+	statements := config.Processors["transform/agent-v2-labels"].(map[string]any)["metric_statements"].([]any)[0].(map[string]any)["statements"].([]any)
+	for _, attribute := range []string{"server.address", "server.port", "url.scheme"} {
+		assert.Contains(t, statements, `delete_key(attributes, "`+attribute+`")`)
+	}
+}

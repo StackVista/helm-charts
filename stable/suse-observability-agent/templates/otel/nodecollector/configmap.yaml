@@ -121,6 +121,16 @@ data:
               static_configs:
                 - targets:
                     - ${env:KUBE_NODE_IP}:10250
+              metric_relabel_configs:
+                # Agent V2 reports container series per container and network series per pod; drop the pause and cgroup aggregates.
+                - source_labels: [__name__, container]
+                  regex: container_(cpu|memory|spec|fs|oom)_.+;(POD)?
+                  action: drop
+                - source_labels: [__name__, pod]
+                  regex: container_network_.+;
+                  action: drop
+                - regex: id|image|name
+                  action: labeldrop
 
       prometheus/kubelet:
         config:
@@ -234,6 +244,8 @@ data:
                   regex: kubelet_volume_stats_used_bytes
                   target_label: __name__
                   replacement: kubernetes.kubelet.volume.stats.used_bytes
+                - regex: uid
+                  action: labeldrop
 
       prometheus/probes:
         config:
@@ -295,6 +307,8 @@ data:
                   regex: kubernetes\.(liveness|readiness|startup)_probe\..+
                   target_label: result
                   replacement: ""
+                - regex: pod_uid
+                  action: labeldrop
 
       prometheus/slis:
         config:
@@ -570,6 +584,9 @@ data:
               - set(attributes["service.namespace"], "")
               - delete_key(attributes, "service.name")
               - delete_key(attributes, "service.instance.id")
+              - delete_key(attributes, "server.address")
+              - delete_key(attributes, "server.port")
+              - delete_key(attributes, "url.scheme")
               - delete_key(attributes, "otel.scope.name")
               - delete_key(attributes, "otel.scope.version")
           - context: scope
