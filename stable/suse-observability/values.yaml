@@ -2544,7 +2544,7 @@ stackstate:
         # Repository of the `stackpacks` Docker image.
         repository: stackstate/stackpacks
         # Version used for the `stackpacks` Docker image, the tag is build from the version and the stackstate edition + deployment mode
-        version: "20261105145246-master-4ef2487"
+        version: "20261124123551-master-1ec18d5"
         # Use the stackpacks from another deployment mode than StackState is running in
         deploymentModeOverride: ""
         # name for the init container
@@ -2566,7 +2566,7 @@ stackstate:
         # Repository of the `stackpacks` Docker image.
         repository: stackstate/suse-stackpacks
         # Tag used for the `stackpacks` Docker image
-        tag: "platform-20261120135422-main-f1d430b"
+        tag: "platform-20261130090721-main-8856bdc"
         # Editions that include the stackpacks
         editions: ["Prime"]
     # stackstate.stackpacks.extraImages -- Additional stackpack Docker images to mount after the built-in stackpack images.
