@@ -41,6 +41,7 @@ func TestPDBUnhealthyEvictionPolicy(t *testing.T) {
 	for _, tc := range scenarios {
 		t.Run(tc.name, func(t *testing.T) {
 			values := map[string]string{
+				"checksAgent.enabled":                                  "true",
 				"otel.enabled":                                         "true",
 				"otel.k8sResourceCollector.replicaCount":               "2",
 				"otel.prometheusScraping.collector.replicaCount":       "2",

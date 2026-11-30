@@ -405,12 +405,25 @@ The agent is meant to be switched off as a whole rather than left in that state.
 {{- end -}}
 
 {{/*
-Checks agent validation - the clusterchecks config provider fetches its check configurations
-from the cluster agent, so the checks agent has no source of work without one.
+The checks agent is off by default; fail rather than silently drop checks configured for it.
 */}}
 {{- define "stackstate-k8s-agent.checksAgent.validate" -}}
-{{- if not .Values.clusterAgent.enabled }}
-{{- fail "checksAgent.enabled is true but clusterAgent.enabled is false. The checks agent receives its check configurations from the cluster agent via the clusterchecks config provider, so it would run with nothing to do. Set checksAgent.enabled to false as well, or re-enable the cluster agent." }}
+{{- if and .Values.checksAgent.config.override (not .Values.checksAgent.enabled) }}
+{{- fail "checksAgent.config.override configures checks, but checksAgent.enabled is false. The checks agent is disabled by default since agent chart 1.9.0. Set checksAgent.enabled to true to keep running these checks." }}
+{{- end }}
+{{- end -}}
+
+{{/*
+Cluster checks were removed; fail rather than silently stop running a configured one.
+*/}}
+{{- define "stackstate-k8s-agent.clusterChecks.validate" -}}
+{{- if dig "collection" "kubeStateMetrics" "clusterCheck" false .Values.clusterAgent }}
+{{- fail "clusterAgent.collection.kubeStateMetrics.clusterCheck is no longer supported: cluster checks were removed in agent chart 1.9.0 and kube-state-metrics always runs in the cluster agent. Remove the setting." }}
+{{- end }}
+{{- range .Values.clusterAgent.config.override }}
+{{- if regexMatch "(?m)^\\s*cluster_check:\\s*true" (toString .data) }}
+{{- fail (printf "clusterAgent.config.override entry %s/%s sets cluster_check: true. Cluster checks were removed in agent chart 1.9.0. Configure the check in checksAgent.config.override instead, with checksAgent.enabled set to true." .path .name) }}
+{{- end }}
 {{- end }}
 {{- end -}}
 

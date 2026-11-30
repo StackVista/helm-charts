@@ -26,3 +26,6 @@ otel:
     enabled: true
   prometheusScraping:
     enabled: true
+
+checksAgent:
+  enabled: true
