@@ -29,4 +29,8 @@ garbage-collect the Certificate and, where certificate Secret owner references
 are enabled, its TLS Secret. Recreating the Ingress could then reissue credentials.
 The main HTTPRoute already has a canonical name, so it needs no rename.
 
-Do not regenerate these snapshots from the implementation being tested.
+Do not regenerate these snapshots from the implementation being tested. To
+regenerate them from the baseline, for example after changing `values/full.yaml`,
+export `27d40b33e`, build its dependencies, and run
+`^TestExporterNamingBaselineGeneration$` with `EXPORTER_NAMING_BASELINE_WRITE`
+pointing at its `stable/suse-observability`.

@@ -1,6 +1,8 @@
 # Test auto-detection with minimal config - only license, baseUrl and adminPassword
 global:
   suseObservability:
+    sizing:
+      profile: "150-ha"
     license: "test-license-key-12345"
     baseUrl: "http://test.example.com"
     # bcrypt hash of "testpassword"

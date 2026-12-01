@@ -1,6 +1,8 @@
 # Test that setting license without baseUrl fails (auto-detection triggers but validation fails)
 global:
   suseObservability:
+    sizing:
+      profile: "150-ha"
     license: "test-license-key-12345"
     # baseUrl is missing
     # bcrypt hash of "test-password"

@@ -50,7 +50,7 @@ func TestLicenseEmailSecretReferencesFollowDedicatedHelpers(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/split=%t", tc.name, split), func(t *testing.T) {
 				options := apiResourceNameTestOptions(map[string]string{
 					"stackstate.features.server.split":                fmt.Sprint(split),
-					"stackstate.license.key":                          "fixture-license",
+					"global.suseObservability.license":                "fixture-license",
 					"stackstate.license.fromExternalSecret":           tc.licenseExternal,
 					"stackstate.email.enabled":                        fmt.Sprint(tc.emailEnabled),
 					"stackstate.email.server.auth.fromExternalSecret": tc.emailExternal,

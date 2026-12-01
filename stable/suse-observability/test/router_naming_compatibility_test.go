@@ -209,6 +209,7 @@ if [[ -n "$router_deployments" ]]; then`},
 func routerNamingFixtureValues(mode string) map[string]string {
 	return map[string]string{
 		"stackstate.components.router.image.tag":                      "naming-fixture",
+		"stackstate.components.receiver.split.enabled":                "null",
 		"stackstate.components.router.mode.status":                    mode,
 		"stackstate.components.router.extraEnv.open.ROUTER_PUBLIC":    "fixture-public",
 		"stackstate.components.router.extraEnv.secret.ROUTER_PRIVATE": "fixture-private",
@@ -251,4 +252,58 @@ func routerNamingTestChart(t *testing.T, source string, legacy bool) string {
 		require.NoError(t, os.WriteFile(path, []byte(content), 0600))
 	}
 	return chart
+}
+
+// Explicit fixture generation from the pre-rename chart only; see testdata/router-renaming/README.md.
+func TestRouterNamingBaselineGeneration(t *testing.T) {
+	source := os.Getenv("ROUTER_NAMING_BASELINE_WRITE")
+	if source == "" {
+		t.Skip("set ROUTER_NAMING_BASELINE_WRITE to a pre-rename chart with built dependencies")
+	}
+	chart := routerNamingTestChart(t, source, false)
+	for _, mode := range []string{"active", "maintenance", "automatic"} {
+		output, err := helm.RenderTemplateE(t, routerNamingTestOptions(t, routerNamingFixtureValues(mode)), chart, "nightly", nil)
+		require.NoError(t, err)
+		resources := helmtestutil.NewKubernetesResources(t, output)
+		fixture := routerNamingFixture{Deployment: resources.Deployments["nightly-suse-observability-router"]}
+		require.NotEmpty(t, fixture.Deployment.Name)
+		if scripts, found := resources.ConfigMaps["nightly-suse-observability-router-mode-scripts"]; found && mode == "automatic" {
+			fixture.Scripts = &scripts
+		}
+		writeNamingFixture(t, filepath.Join("testdata/router-renaming", mode+".json"), fixture)
+	}
+}
+
+// writeNamingFixture stores a fixture as sorted JSON without empty or defaulted fields.
+func writeNamingFixture(t *testing.T, path string, fixture interface{}) {
+	t.Helper()
+	data, err := json.Marshal(fixture)
+	require.NoError(t, err)
+	var value interface{}
+	require.NoError(t, json.Unmarshal(data, &value))
+	data, err = json.MarshalIndent(pruneNamingFixture(value), "", "  ")
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(path, append(data, '\n'), 0644))
+}
+
+func pruneNamingFixture(value interface{}) interface{} {
+	switch typed := value.(type) {
+	case map[string]interface{}:
+		for key, field := range typed {
+			field = pruneNamingFixture(field)
+			if empty, _ := field.(map[string]interface{}); key == "creationTimestamp" || field == nil || (empty != nil && len(empty) == 0) {
+				delete(typed, key)
+			} else if list, ok := field.([]interface{}); ok && len(list) == 0 {
+				delete(typed, key)
+			} else {
+				typed[key] = field
+			}
+		}
+		return typed
+	case []interface{}:
+		for i := range typed {
+			typed[i] = pruneNamingFixture(typed[i])
+		}
+	}
+	return value
 }

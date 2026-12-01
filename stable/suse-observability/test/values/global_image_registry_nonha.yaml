@@ -5,7 +5,8 @@ global:
   suseObservability:
     license: "test-license-key-12345"
     baseUrl: "http://test.example.com"
-    profile: "100-nonha"
+    sizing:
+      profile: "100-nonha"
     adminPassword: "tssss"
     pullSecret:
       username: "testuser"

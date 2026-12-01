@@ -72,7 +72,12 @@ func TestAuthSecretLookupPreservesCredentials(t *testing.T) {
 				}
 			}
 			kubeconfig, requests := secretLookupTestAPI(t, secretPath, existing)
-			values := map[string]string{"stackstate.authentication.adminPassword": tc.provided}
+			// Exercises the legacy lookup branch, kept until the legacy stackstate.* fallbacks are removed.
+			values := map[string]string{
+				"stackstate.authentication.adminPassword": tc.provided,
+				"global.suseObservability.sizing.profile": "", "global.suseObservability.license": "",
+				"global.suseObservability.baseUrl": "", "global.suseObservability.adminPassword": "",
+			}
 			maps.Copy(values, tc.values)
 			if tc.external {
 				values["stackstate.authentication.fromExternalSecret"] = "customer-auth"

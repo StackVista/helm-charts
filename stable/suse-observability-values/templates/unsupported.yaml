@@ -1,0 +1,1 @@
+{{- fail "The suse-observability-values chart is no longer supported. Set global.suseObservability.sizing.profile and the other global.suseObservability values on the suse-observability chart instead; see https://documentation.suse.com/cloudnative/suse-observability/latest/en/setup/upgrade-stackstate/migrate-to-global-mode.html" -}}

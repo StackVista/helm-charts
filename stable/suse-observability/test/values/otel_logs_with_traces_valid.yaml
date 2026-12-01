@@ -1,15 +1,16 @@
 stackstate:
-  baseUrl: https://the-instance.stackstate.io
   deployment:
     mode: SelfHosted
     edition: Community
-  license:
-    key: test-key
-  authentication:
-    adminPassword: test
   features:
     traces: true
 
 global:
+  suseObservability:
+    sizing:
+      profile: "150-ha"
+    license: "test-key"
+    baseUrl: "https://the-instance.stackstate.io"
+    adminPassword: "test"
   features:
     experimentalOtelLogs: true

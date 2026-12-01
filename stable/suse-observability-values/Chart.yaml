@@ -1,7 +1,8 @@
 apiVersion: v2
 appVersion: "1.0.0"
-version: 1.4.15
-description: Helm Chart for rendering SUSE Observability Values
+version: 2.0.0
+description: Deprecated and no longer supported. Use global.suseObservability.sizing.profile in the suse-observability chart.
+deprecated: true
 keywords:
   - kubernetes
   - observability

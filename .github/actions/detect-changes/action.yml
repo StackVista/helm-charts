@@ -8,7 +8,7 @@ outputs:
     description: JSON array of affected chart names under `local/` (consumed only as file:// deps)
     value: ${{ steps.run.outputs.local }}
   resource_usage_changed:
-    description: "true if test/, suse-observability-values, or suse-observability was touched"
+    description: "true if test/ or suse-observability was touched"
     value: ${{ steps.run.outputs.resource_usage_changed }}
 runs:
   using: composite

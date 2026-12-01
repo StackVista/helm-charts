@@ -2,6 +2,8 @@ global:
   backup:
     enabled: true
   suseObservability:
+    sizing:
+      profile: "150-ha"
     license: "api01"
     baseUrl: "http://localhost"
     sizing.profile: "150-ha"

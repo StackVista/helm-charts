@@ -1,7 +1,7 @@
 package test
 
 import (
-	"fmt"
+	"maps"
 	"testing"
 
 	"github.com/gruntwork-io/terratest/modules/helm"
@@ -18,27 +18,19 @@ func TestReplicationCheckerProfiles(t *testing.T) {
 	t.Parallel()
 
 	for _, profile := range []string{"trial", "10-nonha", "20-nonha", "50-nonha", "100-nonha", "150-ha", "250-ha", "500-ha", "4000-ha"} {
-		for _, source := range []string{"builtin", "legacy", "generated"} {
-			t.Run(fmt.Sprintf("%s/%s", profile, source), func(t *testing.T) {
-				values := []string{"values/full.yaml"}
-				set := map[string]string{}
-				if source == "generated" {
-					values = append(values, "../../suse-observability-values/profiles/"+profile+".yaml")
-				} else {
-					values = append(values, "values/global_sizing_250_ha.yaml")
-					set["global.suseObservability.sizing.profile"] = profile
-					if source == "legacy" {
-						set["global.suseObservability.sizing.profile"] = ""
-						set["global.sizing.profile"] = profile
-					}
-				}
-				output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability", &helm.Options{ValuesFiles: values, SetValues: set})
-				resources := helmtestutil.NewKubernetesResources(t, output)
-				expected := profile == "150-ha" || profile == "250-ha" || profile == "500-ha" || profile == "4000-ha"
-				_, exists := resources.Deployments["suse-observability-replication-checker"]
-				assert.Equal(t, expected, exists)
+		t.Run(profile, func(t *testing.T) {
+			output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability", &helm.Options{
+				ValuesFiles: []string{"values/full.yaml", "values/global_sizing_250_ha.yaml"},
+				SetValues: map[string]string{
+					"global.suseObservability.sizing.profile":          profile,
+					"stackstate.components.replicationChecker.enabled": "null",
+				},
 			})
-		}
+			resources := helmtestutil.NewKubernetesResources(t, output)
+			expected := profile == "150-ha" || profile == "250-ha" || profile == "500-ha" || profile == "4000-ha"
+			_, exists := resources.Deployments["suse-observability-replication-checker"]
+			assert.Equal(t, expected, exists)
+		})
 	}
 }
 
@@ -51,7 +43,7 @@ func TestReplicationChecker(t *testing.T) {
 		observer bool
 		checker  bool
 	}{
-		{name: "no profile", observer: true},
+		{name: "non-HA default", observer: true},
 		{name: "explicit enable", observer: true, checker: true, values: map[string]string{
 			"stackstate.components.replicationChecker.enabled": "true",
 		}},
@@ -89,8 +81,13 @@ func TestReplicationChecker(t *testing.T) {
 			if tc.values["global.suseObservability.sizing.profile"] != "" {
 				values = append(values, "values/global_sizing_250_ha.yaml")
 			}
+			set := map[string]string{
+				"global.suseObservability.sizing.profile":          "10-nonha",
+				"stackstate.components.replicationChecker.enabled": "null",
+			}
+			maps.Copy(set, tc.values)
 			output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability", &helm.Options{
-				ValuesFiles: values, SetValues: tc.values,
+				ValuesFiles: values, SetValues: set,
 				KubectlOptions: &k8s.KubectlOptions{Namespace: "observability"},
 			})
 			resources := helmtestutil.NewKubernetesResources(t, output)
@@ -155,7 +152,7 @@ func TestReplicationCheckerOverrides(t *testing.T) {
 		ValuesFiles: []string{"values/full.yaml"},
 		SetValues: map[string]string{
 			"global.imagePullSecrets[0]":                                       "registry-secret",
-			"global.imageRegistry":                                             "",
+			"global.imageRegistry":                                             "registry.example.com",
 			"stackstate.components.replicationChecker.enabled":                 "true",
 			"stackstate.components.replicationChecker.replicaCount":            "2",
 			"stackstate.components.replicationChecker.resources.limits.memory": "512Mi",

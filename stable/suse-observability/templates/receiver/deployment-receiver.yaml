@@ -25,17 +25,11 @@ imagePullPolicy: {{ .Values.global.wait.image.pullPolicy | quote }}
 {{- $profileResourcesDict := fromYaml $profileResources }}
 {{- $evaluatedResources := merge (dict) (merge .TypeConfig.resources .Values.stackstate.components.receiver.resources) $profileResourcesDict }}
 {{- $profileEnv := include "common.sizing.stackstate.receiver.env" . | trim -}}
-{{- $evaluatedExtraEnvOpen := .Values.stackstate.components.receiver.extraEnv.open }}
-{{- if $profileEnv }}
-{{- $profileEnvDict := fromYaml $profileEnv }}
-{{- $evaluatedExtraEnvOpen = merge (dict) $evaluatedExtraEnvOpen $profileEnvDict }}
-{{- else }}
-{{- if and .TypeConfig .TypeConfig.extraEnv }}
-{{- if .TypeConfig.extraEnv.open }}
-{{- $evaluatedExtraEnvOpen = merge (dict) .TypeConfig.extraEnv.open $evaluatedExtraEnvOpen }}
+{{- $typeEnvOpen := dict }}
+{{- if and .TypeConfig .TypeConfig.extraEnv .TypeConfig.extraEnv.open }}
+{{- $typeEnvOpen = .TypeConfig.extraEnv.open }}
 {{- end }}
-{{- end }}
-{{- end }}
+{{- $evaluatedExtraEnvOpen := merge (dict) $typeEnvOpen .Values.stackstate.components.receiver.extraEnv.open (fromYaml $profileEnv) }}
 {{- $evaluatedExtraEnv := dict "open" $evaluatedExtraEnvOpen "secret" .Values.stackstate.components.receiver.extraEnv.secret }}
 {{- $baseConfig := omit .Values.stackstate.components.receiver "resources" "extraEnv" }}
 {{- $componentConfigWithResources := merge $baseConfig (dict "resources" $evaluatedResources "extraEnv" $evaluatedExtraEnv) -}}
@@ -197,17 +191,7 @@ spec:
 {{- $commonDeployment := fromYaml (include "common.deployment" .) -}}
 
 {{- $profileEnv := include "common.sizing.stackstate.receiver.env" . | trim -}}
-{{- $evaluatedExtraEnvOpen := .Values.stackstate.components.receiver.extraEnv.open }}
-{{- if $profileEnv }}
-  {{- $profileEnvDict := fromYaml $profileEnv }}
-  {{- $evaluatedExtraEnvOpen = merge (dict) $evaluatedExtraEnvOpen $profileEnvDict }}
-{{- else }}
-  {{- if and .TypeConfig .TypeConfig.extraEnv }}
-    {{- if .TypeConfig.extraEnv.open }}
-      {{- $evaluatedExtraEnvOpen = merge (dict) .TypeConfig.extraEnv.open $evaluatedExtraEnvOpen }}
-    {{- end }}
-  {{- end }}
-{{- end }}
+{{- $evaluatedExtraEnvOpen := merge (dict) .Values.stackstate.components.receiver.extraEnv.open (fromYaml $profileEnv) }}
 {{- $evaluatedExtraEnv := dict "open" $evaluatedExtraEnvOpen "secret" .Values.stackstate.components.receiver.extraEnv.secret -}}
 {{- $baseConfig := omit .Values.stackstate.components.receiver "extraEnv" "resources" -}}
 {{- $evaluatedConfig := merge $baseConfig (dict "extraEnv" $evaluatedExtraEnv) -}}

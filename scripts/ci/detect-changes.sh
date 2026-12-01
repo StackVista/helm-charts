@@ -122,7 +122,7 @@ fi
 resource_usage_changed=false
 for f in "${changed[@]}"; do
   case "$f" in
-    test/*|stable/suse-observability-values/*) resource_usage_changed=true ;;
+    test/*) resource_usage_changed=true ;;
   esac
 done
 for c in "${affected_stable[@]}"; do

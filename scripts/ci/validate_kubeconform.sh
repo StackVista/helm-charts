@@ -18,7 +18,7 @@ if [ ! -f "${chartPath}/Chart.yaml" ]; then
 fi
 
 if [ "${chartPath}" == "stable/suse-observability-values" ]; then
-  printf "\nNOT running 'kubeconform' on '%s' because this Helm chart does not output Kubernetes objects, but a values file.\n" "${chartPath}"
+  printf "\nNOT running 'kubeconform' on '%s' because this Helm chart only fails with a migration message.\n" "${chartPath}"
   exit 0
 fi
 

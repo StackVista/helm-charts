@@ -70,6 +70,9 @@ func TestCopyImages(t *testing.T) {
 			argsFile := filepath.Join(binDir, "helm-args")
 			require.NoError(t, os.WriteFile(filepath.Join(binDir, "docker"), []byte("#!/bin/bash\nexit 0\n"), 0o755))
 			require.NoError(t, os.WriteFile(filepath.Join(binDir, "helm"), []byte(`#!/bin/bash
+if [[ "$1" == show ]]; then
+  exec "$COPY_TEST_REAL_HELM" show values "$COPY_TEST_CHART"
+fi
 printf '%s\n' "$@" > "$COPY_TEST_HELM_ARGS"
 if [[ "$COPY_TEST_FAIL_RENDER" == true ]]; then
   echo "chart lookup failed" >&2

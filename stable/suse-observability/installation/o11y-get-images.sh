@@ -56,15 +56,23 @@ helm_release=release
 
 images=()
 function listImages() {
-  tmp_file=/tmp/o11y-tenant-get-images
-  helm_values_base="stackstate.components.replicationChecker.enabled=true,ai.assistant.enabled=true,anomaly-detection.enabled=true,global.backup.enabled=true,backup.storage.backend.pvc.enabled=true,s3proxy.credentials.accessKey=ABCDEFGH,s3proxy.credentials.secretKey=ABCDEFGHABCDEFGH,stackstate.baseUrl=http://dummy.stackstate.io,stackstate.admin.authentication.password=dummy,stackstate.authentication.adminPassword=dummy,stackstate.license.key=dummy,global.receiverApiKey=dummy,stackstate.k8sAuthorization.enabled=true"
+  tmp_file=$(mktemp)
+  chart_values=$(helm show values "$helm_chart_archive")
+  # Global mode defaults some images to another registry; list the chart's own registry instead.
+  registry=$(sed -n 's/^  imageRegistry: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' <<< "$chart_values" | head -n 1)
+  # Charts released before global mode need the stackstate.* keys; newer charts reject them.
+  legacy_values=""
+  if ! grep -q '^  suseObservability:' <<< "$chart_values"; then
+    legacy_values="stackstate.baseUrl=http://dummy.stackstate.io,stackstate.authentication.adminPassword=dummy,stackstate.license.key=dummy,"
+  fi
+  helm_values_base="global.imageRegistry=${registry:-quay.io},stackstate.components.replicationChecker.enabled=true,ai.assistant.enabled=true,anomaly-detection.enabled=true,global.backup.enabled=true,backup.storage.backend.pvc.enabled=true,s3proxy.credentials.accessKey=ABCDEFGH,s3proxy.credentials.secretKey=ABCDEFGHABCDEFGH,global.suseObservability.baseUrl=http://dummy.stackstate.io,stackstate.admin.authentication.password=dummy,global.suseObservability.adminPassword=dummy,global.suseObservability.license=dummy,${legacy_values}global.receiverApiKey=dummy,stackstate.k8sAuthorization.enabled=true"
   # hbase in Distributed mode
-  helm_values="$helm_values_base"
+  helm_values="$helm_values_base,global.suseObservability.sizing.profile=150-ha"
   helm template "$helm_release" "$helm_chart_archive" --set "$helm_values" | grep image: | sed -E 's/^.*image: ['\''"]?([^'\''"]*)['\''"]?.*$/\1/' > "$tmp_file"
   while IFS='' read -r line; do images+=("$line"); done < "$tmp_file"
 
   # hbase in Mono mode
-  helm_values="$helm_values_base,hbase.deployment.mode=Mono"
+  helm_values="$helm_values_base,global.suseObservability.sizing.profile=10-nonha,hbase.deployment.mode=Mono"
   helm template "$helm_release" "$helm_chart_archive" --set "$helm_values" | grep image: | sed -E 's/^.*image: ['\''"]?([^'\''"]*)['\''"]?.*$/\1/' > "$tmp_file"
   while IFS='' read -r line; do images+=("$line"); done < "$tmp_file"
 

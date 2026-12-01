@@ -33,17 +33,6 @@ func TestCalculateResourceUsage(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	valuesChart, err := os.ReadFile("../stable/suse-observability-values/Chart.yaml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	valuesVersion := ""
-	for _, line := range strings.Split(string(valuesChart), "\n") {
-		if len(line) > len(VERSION) && line[:len(VERSION)] == VERSION {
-			valuesVersion = line[len(VERSION):]
-		}
-	}
-
 	observabilityChart, err := os.ReadFile("../stable/suse-observability/Chart.yaml")
 	if err != nil {
 		t.Fatal(err)
@@ -56,7 +45,6 @@ func TestCalculateResourceUsage(t *testing.T) {
 	}
 
 	f.WriteString("\n")
-	fmt.Fprintf(f, "suse-observability-values version: %s\n", valuesVersion)
 	fmt.Fprintf(f, "suse-observability version: %s\n", observabilityVersion)
 	for _, profile := range []string{
 		"trial",
@@ -81,40 +69,11 @@ func TestCalculateResourceUsage(t *testing.T) {
 }
 
 func CalculateResourceUsage(t *testing.T, profile string) resourceUsage {
-	values := []string{"values/base.yaml"}
-
-	output, err := helm.RenderTemplateE(t,
-		&helm.Options{
-			Logger:      logger.Discard,
-			ValuesFiles: values,
-			SetValues:   map[string]string{"sizing.profile": profile},
-		},
-		"../stable/suse-observability-values", "test-values", []string{},
-	)
-	require.NoErrorf(t, err, "Failed to render values")
-
-	parts := strings.Split(output, "\n---\n")
-	files := []string{}
-
-	for _, part := range parts {
-		// write values to temporary file
-		f, err := os.CreateTemp("", "tmpfile-")
-		if err != nil {
-			t.Fatal(err)
-		}
-		defer os.Remove(f.Name())
-		data := []byte(part)
-		if _, err := f.Write(data); err != nil {
-			t.Fatal(err)
-		}
-		f.Close()
-		files = append(files, f.Name())
-	}
-
 	full, err := helm.RenderTemplateE(t,
 		&helm.Options{
 			Logger:      logger.Discard,
-			ValuesFiles: files,
+			ValuesFiles: []string{"values/base.yaml"},
+			SetValues:   map[string]string{"global.suseObservability.sizing.profile": profile},
 		},
 		"../stable/suse-observability", "test-sizing", []string{},
 	)

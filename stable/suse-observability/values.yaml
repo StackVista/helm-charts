@@ -19,9 +19,7 @@ global:
   # global.imagePullSecrets -- List of image pull secret names to be used by all images across all charts.
   # @section -- Public
   imagePullSecrets: []
-  # global.imageRegistry -- Image registry to be used by all images across all charts.
-  # When using global.suseObservability (global mode), set this to "registry.rancher.com" to match
-  # the default behavior of the suse-observability-values chart.
+  # global.imageRegistry -- Image registry to be used by all images across all charts. Set it to "registry.rancher.com" for SUSE Observability images.
   # @section -- Public
   imageRegistry:
   # global.storageClass -- StorageClass for all PVCs created by the chart. Can be overridden per PVC.
@@ -57,12 +55,7 @@ global:
       # global.wait.image.pullPolicy -- Image pull policy for wait containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
       pullPolicy: IfNotPresent
-  # Simplified configuration section that allows users to specify high-level settings.
-  # When any values in this section are configured (license, baseUrl, sizing.profile, etc.), the chart will
-  # automatically use this configuration instead of the legacy stackstate.* values.
-  # This provides a single-chart installation experience without needing the separate suse-observability-values chart.
-  # NOTE: This section works in conjunction with existing global settings (imageRegistry, receiverApiKey, imagePullSecrets).
-  # IMPORTANT: When using this section, also set global.imageRegistry to "registry.rancher.com" for SUSE Observability images.
+  # High-level installation settings. sizing.profile is required; these values take precedence over the legacy stackstate.* values.
   suseObservability:
     # global.suseObservability.license -- SUSE Observability license key (required when using global.suseObservability).
     # @section -- Public
@@ -85,7 +78,7 @@ global:
       # @section -- Public
       password: ""
     sizing:
-      # global.suseObservability.sizing.profile -- Sizing profile name. Must match one of the available profiles: 10-nonha, 20-nonha, 50-nonha, 100-nonha, 150-ha, 250-ha, 500-ha, 4000-ha, trial. The chart will automatically apply resource limits, replica counts, and affinity configurations based on the selected profile. These act as intelligent defaults that can be overridden by component-specific values.
+      # global.suseObservability.sizing.profile -- (string) Required. Sizing profile name. Must match one of the available profiles: 10-nonha, 20-nonha, 50-nonha, 100-nonha, 150-ha, 250-ha, 500-ha, 4000-ha, trial. The chart will automatically apply resource limits, replica counts, and affinity configurations based on the selected profile. These act as intelligent defaults that can be overridden by component-specific values.
       # @section -- Public
       profile: ""
     # global.suseObservability.applicationDomains -- Enabled application domains. Default is ["Observability"]. Only "Observability" is currently supported.
@@ -1470,9 +1463,9 @@ stackstate:
       # @section -- Public
       retention: 7
       split:
-        # stackstate.components.receiver.split.enabled -- Split the receiver into functional units for logs, intake and agent
+        # stackstate.components.receiver.split.enabled -- (bool) Split the receiver into functional units for logs, intake and agent. Null follows the sizing profile: split on HA profiles, single receiver on non-HA profiles.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        enabled: false
+        enabled: null
         base:
           extraEnv:
             # stackstate.components.receiver.split.base.extraEnv.open -- Extra open environment variables to inject into pods. Will merge with stackstate.components.receiver.extraEnv.open
@@ -1891,9 +1884,9 @@ stackstate:
       additionalLogging: ""
       # Whether to use PersistentVolume to store temporary files (/tmp) instead of pod ephemeral storage, empty - use pod ephemeral storage.
       tmpToPVC:
-        # stackstate.components.sync.tmpToPVC.volumeSize -- (string) The size of the PersistentVolume for "/tmp" directory.
+        # stackstate.components.sync.tmpToPVC.volumeSize -- (string) The size of the PersistentVolume for "/tmp" directory. Empty follows the sizing profile.
         # @section -- Public
-        volumeSize: 2Gi
+        volumeSize: ""
         # stackstate.components.sync.tmpToPVC.storageClass -- (string) Storage class name of PersistentVolume used by /tmp directory. It stores temporary files/caches, so it should be the fastest possible.
         # @section -- Public
         storageClass: null
@@ -2477,9 +2470,9 @@ stackstate:
     # @section -- Public
     role-k8s-authz: true
     server:
-      # stackstate.features.server.split -- (boolean) Run a single service server or split in multiple sub services as api, state ....
-      # @section -- Public
-      split: true
+      # stackstate.features.server.split -- (boolean) Run a single service server or split in multiple sub services as api, state .... Null follows the sizing profile: split on HA profiles, single server on non-HA profiles.
+      # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+      split: null
     storeTransactionLogsToPVC:
       # stackstate.features.storeTransactionLogsToPVC.enabled -- (boolean) Whether the transaction logs for some services, API, Checks, HealthSync,State and Sync have to be stored to PVCs instead of pod ephemeral storage.
       # @section -- Public
@@ -2653,6 +2646,10 @@ elasticsearch:
     # @section -- Public
     enabled: true
 hbase:
+  deployment:
+    # hbase.deployment.mode -- (Distributed, Mono) Run StackGraph as a single `stackgraph` StatefulSet (Mono) or as HBase and HDFS components (Distributed). Empty follows the sizing profile: Mono on non-HA profiles, Distributed on HA profiles.
+    # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+    mode: ""
   hbase:
     master:
       # hbase.hbase.master.podAnnotations -- Extra annotations on the HBase master pods. Override `hbase.all.podAnnotations`.

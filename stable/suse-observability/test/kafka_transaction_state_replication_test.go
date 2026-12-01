@@ -264,8 +264,8 @@ func TestKafkaTopicCreateReplicationFactorByProfile(t *testing.T) {
 		valuesFile string
 		expected   string
 	}{
-		{name: "non-ha", valuesFile: "values/values_sizing_10_nonha.yaml", expected: "1"},
-		{name: "ha", valuesFile: "values/values_sizing_150_ha.yaml", expected: "2"},
+		{name: "non-ha", valuesFile: "values/global_sizing_10_nonha.yaml", expected: "1"},
+		{name: "ha", valuesFile: "values/global_sizing_150_ha.yaml", expected: "2"},
 	}
 
 	for _, test := range tests {

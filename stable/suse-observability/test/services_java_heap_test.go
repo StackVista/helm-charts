@@ -42,13 +42,13 @@ func TestSplitServicesJavaHeapRender(t *testing.T) {
 	resources := helmtestutil.NewKubernetesResources(t, output)
 
 	var expectedDeployments = make(map[string]v1.EnvVar)
-	expectedDeployments["suse-observability-api"] = v1.EnvVar{Name: "JAVA_OPTS", Value: "-XX:MaxDirectMemorySize=893m -Xmx730m -Xms730m"}
-	expectedDeployments["suse-observability-checks"] = v1.EnvVar{Name: "JAVA_OPTS", Value: "-XX:MaxDirectMemorySize=1468m -Xmx2202m -Xms2202m"}
-	expectedDeployments["suse-observability-state"] = v1.EnvVar{Name: "JAVA_OPTS", Value: "-XX:MaxDirectMemorySize=624m -Xmx1158m -Xms842m"}
-	expectedDeployments["suse-observability-sync"] = v1.EnvVar{Name: "JAVA_OPTS", Value: "-XX:MaxDirectMemorySize=1550m -Xmx2325m -Xms1680m"}
+	expectedDeployments["suse-observability-api"] = v1.EnvVar{Name: "JAVA_OPTS", Value: "-XX:MaxDirectMemorySize=2074m -Xmx1696m -Xms1696m"}
+	expectedDeployments["suse-observability-checks"] = v1.EnvVar{Name: "JAVA_OPTS", Value: "-XX:MaxDirectMemorySize=1938m -Xmx2906m -Xms2906m"}
+	expectedDeployments["suse-observability-state"] = v1.EnvVar{Name: "JAVA_OPTS", Value: "-XX:MaxDirectMemorySize=1358m -Xmx2521m -Xms2521m"}
+	expectedDeployments["suse-observability-sync"] = v1.EnvVar{Name: "JAVA_OPTS", Value: "-XX:MaxDirectMemorySize=2559m -Xmx3837m -Xms3837m"}
 	expectedDeployments["suse-observability-slicing"] = v1.EnvVar{Name: "JAVA_OPTS", Value: "-XX:MaxDirectMemorySize=786m -Xmx786m -Xms681m"}
-	expectedDeployments["suse-observability-health-sync"] = v1.EnvVar{Name: "JAVA_OPTS", Value: "-XX:MaxDirectMemorySize=1759m -Xmx1439m -Xms1439m"}
-	expectedDeployments["suse-observability-notification"] = v1.EnvVar{Name: "JAVA_OPTS", Value: "-XX:MaxDirectMemorySize=543m -Xmx662m -Xms662m"}
+	expectedDeployments["suse-observability-health-sync"] = v1.EnvVar{Name: "JAVA_OPTS", Value: "-XX:MaxDirectMemorySize=2261m -Xmx1849m -Xms1849m"}
+	expectedDeployments["suse-observability-notification"] = v1.EnvVar{Name: "JAVA_OPTS", Value: "-XX:MaxDirectMemorySize=1251m -Xmx1527m -Xms1527m"}
 	expectedDeployments["suse-observability-initializer"] = v1.EnvVar{Name: "JAVA_OPTS", Value: "-XX:MaxDirectMemorySize=422m -Xmx783m -Xms109m"}
 
 	var foundDeployments = make(map[string]appsv1.Deployment)

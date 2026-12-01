@@ -875,19 +875,10 @@ Usage:
 {{- $keyParts := split "." .key -}}
 {{- $features := .context.Values.stackstate.features -}}
 
-{{/* STEP 0: If sizing profile is set, check profile-based defaults FIRST for specific keys */}}
-{{- if and .context.Values.global .context.Values.global.suseObservability .context.Values.global.suseObservability.sizing .context.Values.global.suseObservability.sizing.profile -}}
-  {{- if eq .key "server.split" -}}
-    {{- $value = include "common.sizing.stackstate.server.split" .context | trim -}}
-    {{- if $value -}}
-      {{- $found = true -}}
-    {{- end -}}
-  {{- else if eq .key "receiver.split.enabled" -}}
-    {{- $value = include "common.sizing.stackstate.receiver.split.enabled" .context | trim -}}
-    {{- if $value -}}
-      {{- $found = true -}}
-    {{- end -}}
-  {{- end -}}
+{{/* STEP 0: server.split falls back to the sizing profile when it is not set explicitly */}}
+{{- if eq .key "server.split" -}}
+  {{- $value = include "suse-observability.global.serverSplit" .context | trim -}}
+  {{- $found = true -}}
 {{- end -}}
 
 {{/* STEP 1: Check features section */}}
@@ -973,14 +964,5 @@ Usage: {{ include "stackstate.receiver.split.enabled" . }}
 Returns: "true" or "false" string
 */}}
 {{- define "stackstate.receiver.split.enabled" -}}
-{{- if eq (include "suse-observability.sizing-profile.enabled" .) "true" -}}
-{{- $profileSplit := include "common.sizing.stackstate.receiver.split.enabled" . | trim -}}
-{{- if $profileSplit -}}
-{{- $profileSplit -}}
-{{- else -}}
-{{- if .Values.stackstate.components.receiver.split.enabled }}true{{- else }}false{{- end -}}
-{{- end -}}
-{{- else -}}
-{{- if .Values.stackstate.components.receiver.split.enabled }}true{{- else }}false{{- end -}}
-{{- end -}}
+{{- if eq (include "suse-observability.global.receiverSplitEnabled" . | trim) "true" }}true{{- else }}false{{- end -}}
 {{- end -}}

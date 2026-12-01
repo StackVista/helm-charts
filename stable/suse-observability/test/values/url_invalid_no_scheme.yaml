@@ -1,9 +1,11 @@
+global:
+  suseObservability:
+    sizing:
+      profile: "150-ha"
+    license: "test-key"
+    baseUrl: "the-instance.stackstate.io"
+    adminPassword: "test"
 stackstate:
-  baseUrl: the-instance.stackstate.io
   deployment:
     mode: SelfHosted
     edition: Community
-  license:
-    key: test-key
-  authentication:
-    adminPassword: test

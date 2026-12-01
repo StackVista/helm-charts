@@ -1,4 +1,10 @@
 global:
+  suseObservability:
+    sizing:
+      profile: "150-ha"
+    license: "test-key"
+    baseUrl: "http://localhost"
+    adminPassword: "098f6bcd4621d373cade4e832627b4f6"
   receiverApiKey: "test-key"
   commonLabels:
     all-label: "all-value"
@@ -10,11 +16,6 @@ ai:
     enabled: "true"
 
 stackstate:
-  baseUrl: "http://localhost"
-  license:
-    key: "test-key"
-  authentication:
-    adminPassword: "098f6bcd4621d373cade4e832627b4f6"
   components:
     all:
       podAnnotations:

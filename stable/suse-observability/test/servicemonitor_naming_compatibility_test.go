@@ -49,8 +49,8 @@ func TestServiceMonitorNamingCompatibility(t *testing.T) {
 		{name: "split-workers", release: "nightly", fixture: "workers", set: map[string]string{
 			"stackstate.components.receiver.split.enabled": "true", "stackstate.components.correlate.split.enabled": "true",
 		}},
-		{name: "ha", release: "nightly", valuesFile: "values/global_sizing_150_ha.yaml"},
-		{name: "nonha", release: "nightly", fixture: "mono", valuesFile: "values/global_sizing_50_nonha.yaml"},
+		{name: "ha", release: "nightly", valuesFile: "values/global_sizing_150_ha.yaml", set: map[string]string{"stackstate.features.server.split": "null"}},
+		{name: "nonha", release: "nightly", fixture: "mono", valuesFile: "values/global_sizing_50_nonha.yaml", set: map[string]string{"stackstate.features.server.split": "null"}},
 		{name: "argo", release: "nightly", set: map[string]string{"deployment.compatibleWithArgoCD": "true"}},
 	} {
 		t.Run(fmt.Sprintf("%s", tc.name), func(t *testing.T) {

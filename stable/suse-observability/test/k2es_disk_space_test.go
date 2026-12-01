@@ -32,9 +32,9 @@ func TestK2ESDiskSpaceRender(t *testing.T) {
 	require.NotNil(t, stackstateE2esDeployment)
 	require.NotNil(t, stackstateReceiverDeployment)
 
-	expectedDiskE2esSpace := v1.EnvVar{Name: "CONFIG_FORCE_stackstate_elasticsearchDiskSpaceMB", Value: "40265"}
+	expectedDiskE2esSpace := v1.EnvVar{Name: "CONFIG_FORCE_stackstate_elasticsearchDiskSpaceMB", Value: "32212"}
 	expectedTeWeightsPerIndex := v1.EnvVar{Name: "CONFIG_FORCE_stackstate_kafkaTopologyEventsToES_elasticsearch_index_diskSpaceWeight", Value: "100"}
-	expectedDiskReceiverSpace := v1.EnvVar{Name: "CONFIG_FORCE_stackstate_receiver_elasticsearchDiskSpaceMB", Value: "362387"}
+	expectedDiskReceiverSpace := v1.EnvVar{Name: "CONFIG_FORCE_stackstate_receiver_elasticsearchDiskSpaceMB", Value: "289909"}
 
 	require.Contains(t, stackstateE2esDeployment.Spec.Template.Spec.Containers[0].Env, expectedDiskE2esSpace)
 	require.Contains(t, stackstateE2esDeployment.Spec.Template.Spec.Containers[0].Env, expectedTeWeightsPerIndex)

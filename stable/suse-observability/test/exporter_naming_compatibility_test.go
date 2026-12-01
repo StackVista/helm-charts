@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gruntwork-io/terratest/modules/helm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/StackVista/DevOps/helm-charts/helmtestutil"
@@ -127,5 +128,27 @@ func exporterNamingTLSValues() map[string]string {
 		prefix + "envFromSecret":                   "customer-environment",
 		prefix + "extraEnvSecrets.TEST_KEY.secret": "customer-key",
 		prefix + "extraEnvSecrets.TEST_KEY.key":    "key",
+	}
+}
+
+// Explicit fixture generation from the pre-rename chart only; see testdata/exporter-renaming/README.md.
+func TestExporterNamingBaselineGeneration(t *testing.T) {
+	source := os.Getenv("EXPORTER_NAMING_BASELINE_WRITE")
+	if source == "" {
+		t.Skip("set EXPORTER_NAMING_BASELINE_WRITE to a pre-rename chart with built dependencies")
+	}
+	const prefix = "elasticsearch.prometheus-elasticsearch-exporter."
+	for fixture, tls := range map[string]bool{"default": false, "tls": true} {
+		values := componentResourceNameTestValues()
+		values[prefix+"image.tag"] = "naming-fixture"
+		if tls {
+			maps.Copy(values, exporterNamingTLSValues())
+		}
+		output, err := helm.RenderTemplateE(t, apiResourceNameTestOptions(values), source, "nightly", nil)
+		require.NoError(t, err)
+		deployment := helmtestutil.NewKubernetesResources(t, output).Deployments["nightly-prometheus-elasticsearch-exporter"]
+		require.NotEmpty(t, deployment.Name)
+		delete(deployment.Labels, "chart")
+		writeNamingFixture(t, filepath.Join("testdata/exporter-renaming", fixture+".json"), deployment)
 	}
 }

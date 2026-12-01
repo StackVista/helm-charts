@@ -9,7 +9,7 @@ nc="\033[0m"
 red="\\033[0;31m"
 helm_chart=suse-observability
 helm_repository=https://charts.rancher.com/server-charts/prime/suse-observability
-helm_values="stackstate.components.replicationChecker.enabled=true,global.backup.enabled=true,backup.storage.backend.pvc.enabled=true,s3proxy.credentials.accessKey=ABCDEFGH,s3proxy.credentials.secretKey=ABCDEFGHABCDEFGH,stackstate.baseUrl=http://dummy.stackstate.io,stackstate.admin.authentication.password=dummy,stackstate.authentication.adminPassword=dummy,stackstate.license.key=dummy,global.receiverApiKey=dummy"
+helm_values="stackstate.components.replicationChecker.enabled=true,global.backup.enabled=true,backup.storage.backend.pvc.enabled=true,s3proxy.credentials.accessKey=ABCDEFGH,s3proxy.credentials.secretKey=ABCDEFGHABCDEFGH,global.suseObservability.baseUrl=http://dummy.stackstate.io,stackstate.admin.authentication.password=dummy,global.suseObservability.adminPassword=dummy,global.suseObservability.license=dummy,global.receiverApiKey=dummy,global.suseObservability.sizing.profile=150-ha"
 dry_run=false
 
 # usage
@@ -63,7 +63,9 @@ fi
 
 #
 images=()
-rendered_images="$(helm template suse-observability "$helm_chart" --repo "$helm_repository" --set "$helm_values" | grep image: | sed -E 's/^.*image: ['\''"]?([^'\''"]*)['\''"]?.*$/\1/')"
+# Global mode defaults some images to another registry; list the chart's own registry instead.
+registry="$(helm show values "$helm_chart" --repo "$helm_repository" | sed -n 's/^  imageRegistry: *"\{0,1\}\([^"]*\)"\{0,1\} *$/\1/p' | head -n 1)"
+rendered_images="$(helm template suse-observability "$helm_chart" --repo "$helm_repository" --set "global.imageRegistry=${registry:-quay.io},$helm_values" | grep image: | sed -E 's/^.*image: ['\''"]?([^'\''"]*)['\''"]?.*$/\1/')"
 while IFS='' read -r line; do images+=("$line"); done <<< "$rendered_images"
 # Remove duplicates
 IFS=" " read -r -a images <<< "$(echo "${images[@]}" | tr ' ' '\n' | sort -u | tr '\n' ' ')"

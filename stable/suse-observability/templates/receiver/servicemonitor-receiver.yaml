@@ -17,7 +17,7 @@ spec:
 {{- if and ( .Values.stackstate.components.all.metrics.enabled ) ( .Values.stackstate.components.all.metrics.servicemonitor.enabled ) }}
 {{- $commonServiceMonitor := fromYaml (include "common.servicemonitor" .) -}}
 
-{{- if .Values.stackstate.components.receiver.split.enabled }}
+{{- if eq (include "stackstate.receiver.split.enabled" .) "true" }}
 {{- $receiverMonitorBaseArgs := merge (dict "ReceiverType" "base" "ServiceMonitorFullname" (include "stackstate.receiver.base.servicemonitor.fullname" .)) . -}}
 {{- $stsstackstateReceiverBaseServiceMonitor := fromYaml (include "stackstate.receiver.servicemonitor" $receiverMonitorBaseArgs) -}}
 {{- toYaml (merge $stsstackstateReceiverBaseServiceMonitor $commonServiceMonitor) }}

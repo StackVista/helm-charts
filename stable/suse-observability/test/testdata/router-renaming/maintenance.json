@@ -42,6 +42,10 @@
             {
               "env": [
                 {
+                  "name": "CONFIG_FORCE_stackstate_agents_agentLimit",
+                  "value": "150"
+                },
+                {
                   "name": "ROUTER_PUBLIC",
                   "value": "fixture-public"
                 },
@@ -84,12 +88,12 @@
               },
               "resources": {
                 "limits": {
-                  "cpu": "100m",
+                  "cpu": "240m",
                   "ephemeral-storage": "1Gi",
                   "memory": "128Mi"
                 },
                 "requests": {
-                  "cpu": "100m",
+                  "cpu": "120m",
                   "ephemeral-storage": "1Mi",
                   "memory": "128Mi"
                 }

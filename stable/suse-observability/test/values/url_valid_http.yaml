@@ -1,9 +1,11 @@
+global:
+  suseObservability:
+    sizing:
+      profile: "150-ha"
+    license: "test-key"
+    baseUrl: "http://localhost"
+    adminPassword: "test"
 stackstate:
-  baseUrl: http://localhost
   deployment:
     mode: SelfHosted
     edition: Community
-  license:
-    key: test-key
-  authentication:
-    adminPassword: test

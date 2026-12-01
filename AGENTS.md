@@ -11,7 +11,6 @@ helm-charts/
 ├── stable/                     # Independently published charts
 │   ├── suse-observability/     # Main product chart
 │   ├── suse-observability-agent/
-│   ├── suse-observability-values/
 │   └── ...                     # Plus internal operations charts
 ├── local/                      # Local-only subcharts (consumed via file:// only)
 │   ├── common/                 # Shared chart library

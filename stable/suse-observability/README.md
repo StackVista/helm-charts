@@ -646,97 +646,32 @@ A single sizing profile automatically configures:
 - **KafkaUp Operator**: CPU/memory resources
 - **Prometheus Elasticsearch Exporter**: CPU/memory resources
 
+An explicit `hbase.deployment.mode`, `stackstate.features.server.split` or `stackstate.components.receiver.split.enabled` overrides the profile's deployment mode. These are internal settings; changing the HBase mode or the split of an existing installation is not supported.
+
 ### Migrating from suse-observability-values Chart
 
-> **⚠️ DEPRECATION NOTICE**
-> The `suse-observability-values` chart is deprecated. Use the built-in sizing profiles instead.
+The `suse-observability-values` chart is no longer supported, and `global.suseObservability.sizing.profile` is required: rendering this chart without it fails. Follow the [migration guide](https://documentation.suse.com/cloudnative/suse-observability/latest/en/setup/upgrade-stackstate/migrate-to-global-mode.html).
 
-**Old workflow (DEPRECATED - Two steps):**
-
-```shell
-# Step 1: Generate values file with suse-observability-values chart
-helm template suse-observability-values \
-  --set sizing.profile=150-ha \
-  --set license=<your-license-key> \
-  --set baseUrl=<your-base-url> \
-  --set pullSecret.username=<username> \
-  --set pullSecret.password=<password> \
-  suse-observability/suse-observability-values > generated-values.yaml
-
-# Step 2: Install suse-observability chart with generated values
-helm install suse-observability . -f generated-values.yaml
-```
-
-**New workflow (Recommended - Single step):**
+Replace the generated values with the matching `global.suseObservability` settings:
 
 ```yaml
-# values.yaml
 global:
-  # Required: Set image registry for SUSE Observability images
-  imageRegistry: "registry.rancher.com"
   suseObservability:
     sizing:
-      profile: "150-ha"  # Replaces the entire values generation step!
+      profile: "150-ha"
     license: "<your-license-key>"
     baseUrl: "<your-base-url>"
-    adminPassword: "<bcrypt-hashed-password>"
-    pullSecret:
-      username: "<username>"
-      password: "<password>"
-
+    adminPasswordBcrypt: "<stackstate.authentication.adminPassword from the generated values>"
+    receiverApiKey: "<stackstate.apiKey.key from the generated values>"
 ```
 
-```shell
-helm install suse-observability . -f values.yaml
-```
+Carry over the credentials so they do not change on upgrade:
 
-**Migration checklist:**
+- The generated values hold the admin password as a bcrypt hash in `stackstate.authentication.adminPassword`. Set it as `global.suseObservability.adminPasswordBcrypt`, or set a known password in `global.suseObservability.adminPassword`. One of them is required.
+- The generated values hold the receiver API key in `stackstate.apiKey.key`. Set it as `global.suseObservability.receiverApiKey`. If it is not set, the chart keeps the key already stored in the cluster; renders without cluster access, such as Argo CD, need it set explicitly.
+- `rancherUrl` maps to `stackstate.allowedOrigins`.
 
-1. Identify your current sizing profile (e.g., `150-ha`)
-2. Create new values file with `global.suseObservability.sizing.profile`
-3. Set `global.imageRegistry: "registry.rancher.com"` for SUSE Observability images
-4. Move credentials to `global.suseObservability.*` section
-5. Remove `helm template suse-observability-values` step from deployment scripts
-6. Test installation in non-production environment first
-
-### Upgrading Existing Deployments
-
-If you have an existing SUSE Observability installation using the old `suse-observability-values` chart workflow, follow these steps:
-
-**Before upgrading:**
-
-1. **Backup your current values**: Save your existing generated values file and any custom overrides
-   ```shell
-   kubectl get configmap -n <namespace> -o yaml > backup-configmaps.yaml
-   helm get values suse-observability -n <namespace> > current-values.yaml
-   ```
-
-2. **Identify your sizing profile**: Check your current `suse-observability-values` configuration to find the profile name (e.g., `150-ha`)
-
-3. **Review resource differences**: The new profiles may have updated resource recommendations. Compare your current resources with the new profile defaults if you have custom overrides
-
-**Upgrade procedure:**
-
-```shell
-# 1. Create your new values file with global.suseObservability configuration
-#    (see Quick Start example above)
-
-# 2. Perform helm upgrade with the new values
-helm upgrade suse-observability suse-observability/suse-observability \
-  -n <namespace> \
-  -f new-values.yaml
-
-# 3. Verify the upgrade
-kubectl get pods -n <namespace>
-helm get values suse-observability -n <namespace>
-```
-
-**Important considerations:**
-
-- **No downtime expected**: The upgrade is a standard Helm upgrade; pods will be rolled incrementally
-- **PVCs are preserved**: Existing persistent volume claims remain intact
-- **Secrets are preserved**: Existing secrets (licenses, API keys) are not deleted
-- **Rollback available**: Use `helm rollback suse-observability <revision>` if needed
+`helm get values suse-observability -n <namespace>` shows the values of an existing installation.
 
 ### Overriding Sizing Profile Defaults
 
@@ -878,29 +813,6 @@ Elasticsearch keeps its own values: `elasticsearch.nodeAffinity` overrides the g
 - Elasticsearch follows the global anti-affinity mode. It used to be `hard` regardless; with an HA profile and `global.suseObservability.affinity.podAntiAffinity.requiredDuringSchedulingIgnoredDuringExecution: false` it is now `soft`. Set `elasticsearch.antiAffinity: hard` to keep the old behaviour.
 - `global.suseObservability.affinity` now also applies without a sizing profile.
 - The ClickHouse `checksum/backup-config` annotation no longer includes backup scheduling values, so ClickHouse restarts once on upgrade.
-
-### Backward Compatibility
-
-The traditional configuration method (without sizing profiles) is still supported for backward compatibility:
-
-```yaml
-# Traditional method - still works
-stackstate:
-  license:
-    key: "<your-license-key>"
-  baseUrl: "<your-base-url>"
-  authentication:
-    adminPassword: "<password>"
-  components:
-    api:
-      resources:
-        requests:
-          cpu: "4000m"
-          memory: 12Gi
-    # ... manual configuration for each component
-```
-
-However, we strongly recommend migrating to sizing profiles for easier maintenance and upgrades.
 
 **Problem: Resources differ from previous installation**
 
@@ -1087,7 +999,7 @@ Values are documented by support level.
 | global.backup.enabled | Enables backup/restore for all data | bool | `false` |
 | global.commonLabels | Labels that will be added to all Deployments, StatefulSets, CronJobs, Jobs and their pods | object | `{}` |
 | global.imagePullSecrets | List of image pull secret names to be used by all images across all charts. | list | `[]` |
-| global.imageRegistry | Image registry to be used by all images across all charts. When using global.suseObservability (global mode), set this to "registry.rancher.com" to match the default behavior of the suse-observability-values chart. | string | `nil` |
+| global.imageRegistry | Image registry to be used by all images across all charts. Set it to "registry.rancher.com" for SUSE Observability images. | string | `nil` |
 | global.s3proxy.credentials.accessKey | Access key for S3Proxy authentication (override for production usage with global.backup.enabled) | string | `"default-for-settings-only"` |
 | global.s3proxy.credentials.fromExternalSecret | Use an externally-managed secret for credentials (keys: accesskey, secretkey). When set, the chart will not create a secret and accessKey/secretKey values are not required. | string | `""` |
 | global.s3proxy.credentials.secretKey | Secret key for S3Proxy authentication (override for production usage with global.backup.enabled) | string | `"default-secret-for-settings-only"` |
@@ -1104,7 +1016,7 @@ Values are documented by support level.
 | global.suseObservability.pullSecret.password | Password for image pull secret. | string | `""` |
 | global.suseObservability.pullSecret.username | Username for image pull secret. | string | `""` |
 | global.suseObservability.receiverApiKey | Optional, prefer to use Service Tokens instead for more control and better security. Will use stackstate.apiKey.key if not provided, stackstate.apiKey can also be used to provide the apiKey via an external secret. Please see the documentation on how to use Service Tokens instead. | string | `""` |
-| global.suseObservability.sizing.profile | Sizing profile name. Must match one of the available profiles: 10-nonha, 20-nonha, 50-nonha, 100-nonha, 150-ha, 250-ha, 500-ha, 4000-ha, trial. The chart will automatically apply resource limits, replica counts, and affinity configurations based on the selected profile. These act as intelligent defaults that can be overridden by component-specific values. | string | `""` |
+| global.suseObservability.sizing.profile | Required. Sizing profile name. Must match one of the available profiles: 10-nonha, 20-nonha, 50-nonha, 100-nonha, 150-ha, 250-ha, 500-ha, 4000-ha, trial. The chart will automatically apply resource limits, replica counts, and affinity configurations based on the selected profile. These act as intelligent defaults that can be overridden by component-specific values. | string | `""` |
 | global.suseObservability.tolerations | Tolerations applied to every SUSE Observability workload, including subcharts, hooks, backup and restore jobs and CronJobs. A component's own tolerations (or `stackstate.components.all.tolerations`) replace this list rather than extending it; set them to `[]` to clear. | string | `nil` |
 | hbase.all.affinity | Affinity for all HBase components. Each field set on a component replaces the same field here. Falls back to `global.suseObservability` when unset. | object | `{}` |
 | hbase.all.nodeSelector | Node labels for pod assignment on all HBase, HDFS, Tephra, StackGraph and console pods. | object | `{}` |
@@ -1486,7 +1398,7 @@ Values are documented by support level.
 | stackstate.components.sync.poddisruptionbudget | PodDisruptionBudget settings for `sync` pods. | object | `{"maxUnavailable":1,"unhealthyPodEvictionPolicy":"AlwaysAllow"}` |
 | stackstate.components.sync.resources | Resource allocation for `sync` pods. | object | `{}` |
 | stackstate.components.sync.tmpToPVC.storageClass | Storage class name of PersistentVolume used by /tmp directory. It stores temporary files/caches, so it should be the fastest possible. | string | `nil` |
-| stackstate.components.sync.tmpToPVC.volumeSize | The size of the PersistentVolume for "/tmp" directory. | string | `"2Gi"` |
+| stackstate.components.sync.tmpToPVC.volumeSize | The size of the PersistentVolume for "/tmp" directory. Empty follows the sizing profile. | string | `""` |
 | stackstate.components.sync.tolerations | Toleration labels for pod assignment. | string | `nil` |
 | stackstate.components.ui.affinity | Affinity settings for pod assignment. | object | `{}` |
 | stackstate.components.ui.extraEnv.open | Extra open environment variables to inject into pods. | object | `{}` |
@@ -1522,7 +1434,6 @@ Values are documented by support level.
 | stackstate.email.server.port | Email server port | int | `587` |
 | stackstate.email.server.protocol | Email server protocol | string | `"smtp"` |
 | stackstate.features.role-k8s-authz | Deploy the Role(s) to populate permissions on Suse Observability | boolean | `true` |
-| stackstate.features.server.split | Run a single service server or split in multiple sub services as api, state .... | boolean | `true` |
 | stackstate.features.storeTransactionLogsToPVC.enabled | Whether the transaction logs for some services, API, Checks, HealthSync,State and Sync have to be stored to PVCs instead of pod ephemeral storage. | boolean | `false` |
 | stackstate.features.storeTransactionLogsToPVC.storageClass | Storage class name of PersistentVolume used by transaction logs. | string | `nil` |
 | stackstate.features.storeTransactionLogsToPVC.volumeSize | The size of the persistent volume for the transaction logs. | string | `"600Mi"` |
