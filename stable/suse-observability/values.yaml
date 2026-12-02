@@ -3516,6 +3516,37 @@ clickhouse:
     # @section -- Public
     enabled: false
 opentelemetry-collector:
+  logArchive:
+    # opentelemetry-collector.logArchive.enabled -- Write a best-effort archive copy of experimental OTel logs. Requires experimentalOtelLogs and a Collector image with the archive exporter.
+    # @section -- Public
+    enabled: false
+    # opentelemetry-collector.logArchive.bucket -- Existing object-storage bucket. Credentials use the Collector's AWS SDK credential chain.
+    # @section -- Public
+    bucket: ""
+    # opentelemetry-collector.logArchive.region -- Object-storage region.
+    # @section -- Public
+    region: eu-central-1
+    # opentelemetry-collector.logArchive.endpoint -- Optional S3-compatible HTTP(S) endpoint.
+    # @section -- Public
+    endpoint: ""
+    # opentelemetry-collector.logArchive.forcePathStyle -- Use path-style S3 addressing.
+    # @section -- Public
+    forcePathStyle: false
+    # opentelemetry-collector.logArchive.prefix -- Archive root inside the bucket. Use a distinct prefix per installation when sharing a bucket.
+    # @section -- Public
+    prefix: logs
+    # opentelemetry-collector.logArchive.maxRecordsPerFile -- Maximum records in an archive file.
+    # @section -- Public
+    maxRecordsPerFile: 20000
+    # opentelemetry-collector.logArchive.maxBytesPerFile -- Maximum encoded bytes in an archive file.
+    # @section -- Public
+    maxBytesPerFile: 16777216
+    # opentelemetry-collector.logArchive.maxConcurrentRequests -- Number of concurrent workers writing queued archive requests.
+    # @section -- Public
+    maxConcurrentRequests: 2
+    # opentelemetry-collector.logArchive.timeout -- Maximum duration of an archive export attempt.
+    # @section -- Public
+    timeout: 10s
   # opentelemetry-collector.podAnnotations -- Extra annotations on the OpenTelemetry collector pods. Merged with the chart's own annotations.
   # @section -- Public
   podAnnotations: {}

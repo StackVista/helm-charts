@@ -107,6 +107,18 @@ configMap:
 # Base collector configuration.
 # Supports templating. To escape existing instances of {{ }}, use {{` <original content> `}}.
 # For example, {{ REDACTED_EMAIL }} becomes {{` {{ REDACTED_EMAIL }} `}}.
+logArchive:
+  enabled: false
+  bucket: ""
+  region: eu-central-1
+  endpoint: ""
+  forcePathStyle: false
+  prefix: logs
+  maxRecordsPerFile: 20000
+  maxBytesPerFile: 16777216
+  maxConcurrentRequests: 2
+  timeout: 10s
+
 config:
   receivers:
     otlp:

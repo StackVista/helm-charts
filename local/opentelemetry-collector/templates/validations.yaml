@@ -14,3 +14,23 @@
     {{- end -}}
   {{- end -}}
 {{- end -}}
+
+{{- if .Values.logArchive.enabled -}}
+{{- if not (.Values.global.features).experimentalOtelLogs -}}
+{{- fail "logArchive requires global.features.experimentalOtelLogs" -}}
+{{- end -}}
+{{- if or .Values.alternateConfig .Values.configMap.existingName .Values.configMap.existingPath (not .Values.configMap.create) -}}
+{{- fail "logArchive requires generated configuration; alternateConfig and external configMap overrides are unsupported" -}}
+{{- end -}}
+{{- range $field := list "bucket" "region" -}}
+{{- if not (trim (index $.Values.logArchive $field)) -}}
+{{- fail (printf "logArchive.%s is required" $field) -}}
+{{- end -}}
+{{- end -}}
+{{- if not (regexMatch "[1-9]" .Values.logArchive.timeout) -}}
+{{- fail "logArchive.timeout must be positive" -}}
+{{- end -}}
+{{- if not (deepEqual .Values.config.service.pipelines.logs.exporters (list "forward")) -}}
+{{- fail "logArchive requires the generated logs intake exporters [forward]" -}}
+{{- end -}}
+{{- end -}}

@@ -25,6 +25,26 @@ Current chart version is `2.13.2-pre.97`
 | file://../../local/victoria-metrics-single/ | victoria-metrics-1(victoria-metrics-single) | * |
 | file://../../local/zookeeper/ | zookeeper | * |
 
+## Experimental log archive
+
+Set `global.features.experimentalOtelLogs` and
+`opentelemetry-collector.logArchive.enabled` to enable archive writes in the
+existing Collector. Use a Collector image that includes `stslogarchive` with
+asynchronous archive delivery. Supply an existing bucket and its region. The
+`prefix` setting defaults to `logs`. Use a distinct prefix per installation
+when sharing a bucket. The Collector uses the AWS SDK credential chain.
+
+Log intake and ClickHouse delivery keep their usual batching and acknowledgement
+behavior. The archive exporter queues a copy in memory and writes it in the
+background. A successful intake response does not guarantee an archive write.
+The queue holds up to 64 pending requests. When it fills, the exporter drops
+new archive copies. Failed writes are dropped without retry, and pending copies
+can be lost on Collector restart. Set `maxConcurrentRequests` to control how
+many requests the exporter writes concurrently.
+
+The archive requires the generated Collector configuration. Provision storage,
+permissions, retention and query access separately.
+
 ## Node draining
 
 Application PodDisruptionBudgets default to
@@ -1097,6 +1117,16 @@ Values are documented by support level.
 | opentelemetry-collector.extraEnvs | Extra environment variables for the OpenTelemetry collector, as a list of Kubernetes `EnvVar`. Cannot override `MY_POD_IP`, `K8S_NODE_NAME`, `API_URL`, `INTAKE_URL`, or a chart-generated `GOMEMLIMIT`. | list | `[]` |
 | opentelemetry-collector.gateway | Gateway API route for the OpenTelemetry collector: `enabled`, `kind` (`HTTPRoute` or `GRPCRoute`), `parentRefs` (required when enabled), `hostnames`, `annotations`, `path`, `pathType`, `filters`, `timeouts`, `port`, and `additionalGateways`. | object | `{"additionalGateways":[],"annotations":{},"enabled":false,"filters":[],"hostnames":[],"kind":"HTTPRoute","parentRefs":[],"path":"/","pathType":"PathPrefix","timeouts":{}}` |
 | opentelemetry-collector.ingress | Ingress for the OpenTelemetry collector OTLP endpoints: `enabled`, `annotations`, `ingressClassName`, `hosts` (each path takes `path`, `pathType`, `port` and an optional `serviceName`), `tls`, and `additionalIngresses` (each with a unique `name`). Cannot be enabled together with `opentelemetry-collector.gateway`. | object | `{"additionalIngresses":[],"enabled":false}` |
+| opentelemetry-collector.logArchive.bucket | Existing object-storage bucket. Credentials use the Collector's AWS SDK credential chain. | string | `""` |
+| opentelemetry-collector.logArchive.enabled | Write a best-effort archive copy of experimental OTel logs. Requires experimentalOtelLogs and a Collector image with the archive exporter. | bool | `false` |
+| opentelemetry-collector.logArchive.endpoint | Optional S3-compatible HTTP(S) endpoint. | string | `""` |
+| opentelemetry-collector.logArchive.forcePathStyle | Use path-style S3 addressing. | bool | `false` |
+| opentelemetry-collector.logArchive.maxBytesPerFile | Maximum encoded bytes in an archive file. | int | `16777216` |
+| opentelemetry-collector.logArchive.maxConcurrentRequests | Number of concurrent workers writing queued archive requests. | int | `2` |
+| opentelemetry-collector.logArchive.maxRecordsPerFile | Maximum records in an archive file. | int | `20000` |
+| opentelemetry-collector.logArchive.prefix | Archive root inside the bucket. Use a distinct prefix per installation when sharing a bucket. | string | `"logs"` |
+| opentelemetry-collector.logArchive.region | Object-storage region. | string | `"eu-central-1"` |
+| opentelemetry-collector.logArchive.timeout | Maximum duration of an archive export attempt. | string | `"10s"` |
 | opentelemetry-collector.nodeSelector | Node labels for pod assignment of the OpenTelemetry collector pods. | object | `{}` |
 | opentelemetry-collector.podAnnotations | Extra annotations on the OpenTelemetry collector pods. Merged with the chart's own annotations. | object | `{}` |
 | opentelemetry-collector.podLabels | Extra labels on the OpenTelemetry collector pods. Merged with the chart's own labels. | object | `{}` |

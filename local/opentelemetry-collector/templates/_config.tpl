@@ -7,6 +7,10 @@
 {{- $logsExporter := mustMergeOverwrite (deepCopy (index $config.exporters "clickhousests")) (include "opentelemetry-collector.otelLogsExporter" . | fromYaml) }}
 {{- $_ := set $config.exporters "clickhousests/logs" $logsExporter }}
 {{- $config = mustMergeOverwrite $config (include "opentelemetry-collector.otelLogsConfig" . | fromYaml) }}
+{{- if .Values.logArchive.enabled }}
+{{- $_ := set $config.exporters "stslogarchive/logs" (include "opentelemetry-collector.logArchiveExporter" . | fromYaml) }}
+{{- $_ := set (index $config.service.pipelines "logs/clickhouse") "exporters" (list "clickhousests/logs" "stslogarchive/logs") }}
+{{- end }}
 {{- end }}
 {{- $config | toYaml }}
 {{- end }}
@@ -29,6 +33,18 @@ sending_queue:
     flush_timeout: 2s
     min_size: 10000
     max_size: 20000
+{{- end }}
+
+{{- define "opentelemetry-collector.logArchiveExporter" -}}
+bucket: {{ .Values.logArchive.bucket | quote }}
+region: {{ .Values.logArchive.region | quote }}
+endpoint: {{ .Values.logArchive.endpoint | quote }}
+s3_force_path_style: {{ .Values.logArchive.forcePathStyle }}
+prefix: {{ .Values.logArchive.prefix | quote }}
+max_records_per_file: {{ .Values.logArchive.maxRecordsPerFile }}
+max_bytes_per_file: {{ .Values.logArchive.maxBytesPerFile }}
+max_concurrent_requests: {{ .Values.logArchive.maxConcurrentRequests }}
+timeout: {{ .Values.logArchive.timeout | quote }}
 {{- end }}
 
 {{- define "opentelemetry-collector.otelLogsConfig" -}}

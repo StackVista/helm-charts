@@ -7,6 +7,26 @@ Current chart version is `{{ template "chart.version" . }}`
 
 {{ template "chart.requirementsSection" . }}
 
+## Experimental log archive
+
+Set `global.features.experimentalOtelLogs` and
+`opentelemetry-collector.logArchive.enabled` to enable archive writes in the
+existing Collector. Use a Collector image that includes `stslogarchive` with
+asynchronous archive delivery. Supply an existing bucket and its region. The
+`prefix` setting defaults to `logs`. Use a distinct prefix per installation
+when sharing a bucket. The Collector uses the AWS SDK credential chain.
+
+Log intake and ClickHouse delivery keep their usual batching and acknowledgement
+behavior. The archive exporter queues a copy in memory and writes it in the
+background. A successful intake response does not guarantee an archive write.
+The queue holds up to 64 pending requests. When it fills, the exporter drops
+new archive copies. Failed writes are dropped without retry, and pending copies
+can be lost on Collector restart. Set `maxConcurrentRequests` to control how
+many requests the exporter writes concurrently.
+
+The archive requires the generated Collector configuration. Provision storage,
+permissions, retention and query access separately.
+
 ## Node draining
 
 Application PodDisruptionBudgets default to
