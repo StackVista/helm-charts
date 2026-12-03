@@ -27,8 +27,10 @@
 {{- fail (printf "logArchive.%s is required" $field) -}}
 {{- end -}}
 {{- end -}}
-{{- if not (regexMatch "[1-9]" .Values.logArchive.timeout) -}}
-{{- fail "logArchive.timeout must be positive" -}}
+{{- range $field := list "batchTimeout" "timeout" -}}
+{{- if not (regexMatch "[1-9]" (index $.Values.logArchive $field)) -}}
+{{- fail (printf "logArchive.%s must be positive" $field) -}}
+{{- end -}}
 {{- end -}}
 {{- if not (deepEqual .Values.config.service.pipelines.logs.exporters (list "forward")) -}}
 {{- fail "logArchive requires the generated logs intake exporters [forward]" -}}

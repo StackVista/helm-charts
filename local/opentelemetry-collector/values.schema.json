@@ -30,6 +30,7 @@
         "endpoint",
         "forcePathStyle",
         "prefix",
+        "batchTimeout",
         "maxRecordsPerFile",
         "maxBytesPerFile",
         "maxConcurrentRequests",
@@ -63,6 +64,10 @@
         "maxBytesPerFile": {
           "type": "integer",
           "minimum": 4096
+        },
+        "batchTimeout": {
+          "type": "string",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
         },
         "timeout": {
           "type": "string",

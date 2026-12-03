@@ -34,40 +34,58 @@ func TestLogArchiveFanout(t *testing.T) {
 	disabled, disabledResources := renderedLogsConfig(t, nil)
 	values := archiveValues()
 	for key, value := range map[string]string{
-		"endpoint": "https://s3.example.com", "forcePathStyle": "true", "prefix": "installations/example/logs",
-		"maxRecordsPerFile": "123", "maxBytesPerFile": "1048576", "maxConcurrentRequests": "3", "timeout": "8s",
+		"region": "eu-west-1", "endpoint": "https://s3.example.com", "forcePathStyle": "true", "prefix": "installations/example/logs",
+		"batchTimeout": "5s", "maxRecordsPerFile": "123", "maxBytesPerFile": "1048576", "maxConcurrentRequests": "3", "timeout": "8s",
 	} {
 		values["opentelemetry-collector.logArchive."+key] = value
 	}
 	enabled, enabledResources := renderedLogsConfig(t, values)
 	assert.Equal(t, len(disabledResources.Statefulsets), len(enabledResources.Statefulsets))
 	assert.Equal(t, len(disabledResources.Deployments), len(enabledResources.Deployments))
-	assert.NotContains(t, disabled["exporters"], "stslogarchive/logs")
-	archive := enabled["exporters"].(map[string]interface{})["stslogarchive/logs"]
+	archive := enabled["exporters"].(map[string]interface{})["awss3/logs"]
 	assert.Equal(t, map[string]interface{}{
-		"bucket": "example-log-archive", "region": "eu-central-1", "endpoint": "https://s3.example.com",
-		"s3_force_path_style": true, "prefix": "installations/example/logs",
-		"max_records_per_file": 123, "max_bytes_per_file": 1048576, "max_concurrent_requests": 3, "timeout": "8s",
+		"encoding": "stsarchiveparquet", "encoding_file_extension": "parquet", "timeout": "8s",
+		"s3uploader": map[string]interface{}{
+			"s3_bucket": "example-log-archive", "region": "eu-west-1", "endpoint": "https://s3.example.com",
+			"s3_force_path_style": true, "s3_prefix": "installations/example/logs", "s3_partition_timezone": "UTC",
+			"s3_partition_format": "%Y-%m-%d", "file_prefix": "data-", "unique_key_func_name": "uuidv7", "retry_max_attempts": 1,
+		},
+		"retry_on_failure": map[string]interface{}{"enabled": false},
+		"sending_queue": map[string]interface{}{
+			"enabled": true, "sizer": "requests", "queue_size": 64, "num_consumers": 3,
+			"block_on_overflow": false, "wait_for_result": false,
+			"batch": map[string]interface{}{"sizer": "bytes", "min_size": 1, "max_size": 1048576},
+		},
 	}, archive)
+	assert.Equal(t, map[string]interface{}{"send_batch_size": 123, "send_batch_max_size": 123, "timeout": "5s"},
+		enabled["processors"].(map[string]interface{})["batch/logArchive"])
+	assert.Equal(t, map[string]interface{}{}, enabled["extensions"].(map[string]interface{})["stsarchiveparquet"])
+	pipelines := enabled["service"].(map[string]interface{})["pipelines"].(map[string]interface{})
+	assert.Equal(t, map[string]interface{}{
+		"receivers": []interface{}{"forward"}, "exporters": []interface{}{"awss3/logs"},
+		"processors": []interface{}{"resource/removeStsApiKey", "attributes/removeStsApiKey", "batch/logArchive"},
+	}, pipelines["logs/archive"])
 	assertHotConfigPreserved(t, disabled, enabled)
 }
 
-// Remove only the new archive exporter and its pipeline reference before comparing the entire configuration.
 func assertHotConfigPreserved(t *testing.T, disabled, enabled map[string]interface{}) {
 	t.Helper()
-	delete(enabled["exporters"].(map[string]interface{}), "stslogarchive/logs")
-	pipelines := enabled["service"].(map[string]interface{})["pipelines"].(map[string]interface{})
-	logs := pipelines["logs/clickhouse"].(map[string]interface{})
-	exporters := logs["exporters"].([]interface{})
-	require.Equal(t, []interface{}{"clickhousests/logs", "stslogarchive/logs"}, exporters)
-	logs["exporters"] = exporters[:1]
+	delete(enabled["exporters"].(map[string]interface{}), "awss3/logs")
+	delete(enabled["processors"].(map[string]interface{}), "batch/logArchive")
+	delete(enabled["extensions"].(map[string]interface{}), "stsarchiveparquet")
+	service := enabled["service"].(map[string]interface{})
+	delete(service["pipelines"].(map[string]interface{}), "logs/archive")
+	extensions := service["extensions"].([]interface{})
+	require.NotEmpty(t, extensions)
+	require.Equal(t, "stsarchiveparquet", extensions[len(extensions)-1])
+	service["extensions"] = extensions[:len(extensions)-1]
 	assert.Equal(t, disabled, enabled)
 }
 
 func TestLogArchiveDisabledByDefault(t *testing.T) {
 	t.Parallel()
 	config, _ := renderedLogsConfig(t, map[string]string{"global.features.experimentalOtelLogs": "false"})
-	assert.NotContains(t, config["exporters"], "stslogarchive/logs")
+	assert.NotContains(t, config["exporters"], "awss3/logs")
 	assert.NotContains(t, config["exporters"], "clickhousests/logs")
 }
 
@@ -86,6 +104,7 @@ func TestLogArchivePreservesHotOverrides(t *testing.T) {
 		values["opentelemetry-collector."+key] = value
 	}
 	enabled, _ := renderedLogsConfig(t, values)
+	assert.Equal(t, "2s", enabled["processors"].(map[string]interface{})["batch/logArchive"].(map[string]interface{})["timeout"])
 	values["opentelemetry-collector.logArchive.enabled"] = "false"
 	disabled, _ := renderedLogsConfig(t, values)
 	assertHotConfigPreserved(t, disabled, enabled)
@@ -108,6 +127,7 @@ func TestLogArchiveValidation(t *testing.T) {
 		{"prefix", "opentelemetry-collector.logArchive.prefix", "logs/../example", "prefix"},
 		{"endpoint", "opentelemetry-collector.logArchive.endpoint", "https://user:password@example.com", "endpoint"},
 		{"credentials", "opentelemetry-collector.logArchive.accessKey", "unsupported", "accessKey"},
+		{"batch-timeout", "opentelemetry-collector.logArchive.batchTimeout", "0s", "logArchive.batchTimeout must be positive"},
 		{"timeout", "opentelemetry-collector.logArchive.timeout", "0s", "must be positive"},
 		{"intake", "opentelemetry-collector.config.service.pipelines.logs.exporters[0]", "debug", "requires the generated logs intake"},
 	} {

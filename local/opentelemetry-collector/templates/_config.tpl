@@ -8,8 +8,8 @@
 {{- $_ := set $config.exporters "clickhousests/logs" $logsExporter }}
 {{- $config = mustMergeOverwrite $config (include "opentelemetry-collector.otelLogsConfig" . | fromYaml) }}
 {{- if .Values.logArchive.enabled }}
-{{- $_ := set $config.exporters "stslogarchive/logs" (include "opentelemetry-collector.logArchiveExporter" . | fromYaml) }}
-{{- $_ := set (index $config.service.pipelines "logs/clickhouse") "exporters" (list "clickhousests/logs" "stslogarchive/logs") }}
+{{- $config = mustMergeOverwrite $config (include "opentelemetry-collector.logArchiveConfig" . | fromYaml) }}
+{{- $_ := set $config.service "extensions" (append $config.service.extensions "stsarchiveparquet" | uniq) }}
 {{- end }}
 {{- end }}
 {{- $config | toYaml }}
@@ -35,16 +35,51 @@ sending_queue:
     max_size: 20000
 {{- end }}
 
-{{- define "opentelemetry-collector.logArchiveExporter" -}}
-bucket: {{ .Values.logArchive.bucket | quote }}
-region: {{ .Values.logArchive.region | quote }}
-endpoint: {{ .Values.logArchive.endpoint | quote }}
-s3_force_path_style: {{ .Values.logArchive.forcePathStyle }}
-prefix: {{ .Values.logArchive.prefix | quote }}
-max_records_per_file: {{ .Values.logArchive.maxRecordsPerFile }}
-max_bytes_per_file: {{ .Values.logArchive.maxBytesPerFile }}
-max_concurrent_requests: {{ .Values.logArchive.maxConcurrentRequests }}
-timeout: {{ .Values.logArchive.timeout | quote }}
+{{- define "opentelemetry-collector.logArchiveConfig" -}}
+{{- with .Values.logArchive }}
+extensions:
+  stsarchiveparquet: {}
+processors:
+  batch/logArchive:
+    timeout: {{ .batchTimeout | quote }}
+    send_batch_size: {{ .maxRecordsPerFile }}
+    send_batch_max_size: {{ .maxRecordsPerFile }}
+exporters:
+  awss3/logs:
+    encoding: stsarchiveparquet
+    encoding_file_extension: parquet
+    s3uploader:
+      region: {{ .region | quote }}
+      s3_bucket: {{ .bucket | quote }}
+      endpoint: {{ .endpoint | quote }}
+      s3_force_path_style: {{ .forcePathStyle }}
+      s3_prefix: {{ .prefix | quote }}
+      s3_partition_timezone: UTC
+      s3_partition_format: "%Y-%m-%d"
+      file_prefix: data-
+      unique_key_func_name: uuidv7
+      retry_max_attempts: 1
+    timeout: {{ .timeout | quote }}
+    retry_on_failure:
+      enabled: false
+    sending_queue:
+      enabled: true
+      sizer: requests
+      queue_size: 64
+      num_consumers: {{ .maxConcurrentRequests }}
+      block_on_overflow: false
+      wait_for_result: false
+      batch:
+        sizer: bytes
+        min_size: 1
+        max_size: {{ .maxBytesPerFile }}
+service:
+  pipelines:
+    logs/archive:
+      receivers: [forward]
+      processors: [resource/removeStsApiKey, attributes/removeStsApiKey, batch/logArchive]
+      exporters: [awss3/logs]
+{{- end }}
 {{- end }}
 
 {{- define "opentelemetry-collector.otelLogsConfig" -}}

@@ -249,6 +249,17 @@ Internal dependency of the suse-observability chart; not supported as a standalo
 | lifecycleHooks | object | `{}` |  |
 | livenessProbe.httpGet.path | string | `"/"` |  |
 | livenessProbe.httpGet.port | int | `13133` |  |
+| logArchive.batchTimeout | string | `"2s"` |  |
+| logArchive.bucket | string | `""` |  |
+| logArchive.enabled | bool | `false` |  |
+| logArchive.endpoint | string | `""` |  |
+| logArchive.forcePathStyle | bool | `false` |  |
+| logArchive.maxBytesPerFile | int | `16777216` |  |
+| logArchive.maxConcurrentRequests | int | `2` |  |
+| logArchive.maxRecordsPerFile | int | `20000` |  |
+| logArchive.prefix | string | `"logs"` |  |
+| logArchive.region | string | `"eu-central-1"` |  |
+| logArchive.timeout | string | `"10s"` |  |
 | mode | string | `"statefulset"` |  |
 | nameOverride | string | `""` |  |
 | namespaceOverride | string | `""` |  |

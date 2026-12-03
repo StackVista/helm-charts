@@ -114,6 +114,7 @@ logArchive:
   endpoint: ""
   forcePathStyle: false
   prefix: logs
+  batchTimeout: 2s
   maxRecordsPerFile: 20000
   maxBytesPerFile: 16777216
   maxConcurrentRequests: 2
