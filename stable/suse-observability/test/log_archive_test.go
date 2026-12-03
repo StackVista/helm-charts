@@ -48,7 +48,7 @@ func TestLogArchiveFanout(t *testing.T) {
 		"s3uploader": map[string]interface{}{
 			"s3_bucket": "example-log-archive", "region": "eu-west-1", "endpoint": "https://s3.example.com",
 			"s3_force_path_style": true, "s3_prefix": "installations/example/logs", "s3_partition_timezone": "UTC",
-			"s3_partition_format": "%Y-%m-%d", "file_prefix": "data-", "unique_key_func_name": "uuidv7", "retry_max_attempts": 1,
+			"s3_partition_format": "%Y-%m-%d/%H", "file_prefix": "data-", "unique_key_func_name": "uuidv7", "retry_max_attempts": 1,
 		},
 		"retry_on_failure": map[string]interface{}{"enabled": false},
 		"sending_queue": map[string]interface{}{
@@ -89,6 +89,17 @@ func TestLogArchiveDisabledByDefault(t *testing.T) {
 	assert.NotContains(t, config["exporters"], "clickhousests/logs")
 }
 
+func TestLogArchiveDailyPartition(t *testing.T) {
+	t.Parallel()
+	values := archiveValues()
+	values["opentelemetry-collector.logArchive.partitionInterval"] = "daily"
+	config, _ := renderedLogsConfig(t, values)
+	archive := config["exporters"].(map[string]interface{})["awss3/logs"].(map[string]interface{})
+	uploader := archive["s3uploader"].(map[string]interface{})
+	assert.Equal(t, "%Y-%m-%d", uploader["s3_partition_format"])
+	assert.Equal(t, "UTC", uploader["s3_partition_timezone"])
+}
+
 func TestLogArchivePreservesHotOverrides(t *testing.T) {
 	t.Parallel()
 	values := archiveValues()
@@ -124,6 +135,7 @@ func TestLogArchiveValidation(t *testing.T) {
 		{"bytes", "opentelemetry-collector.logArchive.maxBytesPerFile", "-1", "maxBytesPerFile"},
 		{"small-file", "opentelemetry-collector.logArchive.maxBytesPerFile", "1", "maxBytesPerFile"},
 		{"concurrency", "opentelemetry-collector.logArchive.maxConcurrentRequests", "0", "maxConcurrentRequests"},
+		{"partition", "opentelemetry-collector.logArchive.partitionInterval", "weekly", "partitionInterval"},
 		{"prefix", "opentelemetry-collector.logArchive.prefix", "logs/../example", "prefix"},
 		{"endpoint", "opentelemetry-collector.logArchive.endpoint", "https://user:password@example.com", "endpoint"},
 		{"credentials", "opentelemetry-collector.logArchive.accessKey", "unsupported", "accessKey"},

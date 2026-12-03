@@ -30,6 +30,7 @@
         "endpoint",
         "forcePathStyle",
         "prefix",
+        "partitionInterval",
         "batchTimeout",
         "maxRecordsPerFile",
         "maxBytesPerFile",
@@ -64,6 +65,10 @@
         "maxBytesPerFile": {
           "type": "integer",
           "minimum": 4096
+        },
+        "partitionInterval": {
+          "type": "string",
+          "enum": ["hourly", "daily"]
         },
         "batchTimeout": {
           "type": "string",

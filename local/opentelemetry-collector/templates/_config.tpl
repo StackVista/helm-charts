@@ -55,7 +55,7 @@ exporters:
       s3_force_path_style: {{ .forcePathStyle }}
       s3_prefix: {{ .prefix | quote }}
       s3_partition_timezone: UTC
-      s3_partition_format: "%Y-%m-%d"
+      s3_partition_format: {{ index (dict "hourly" "%Y-%m-%d/%H" "daily" "%Y-%m-%d") .partitionInterval | quote }}
       file_prefix: data-
       unique_key_func_name: uuidv7
       retry_max_attempts: 1
