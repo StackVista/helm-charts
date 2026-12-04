@@ -3412,6 +3412,16 @@ victoria-metrics:
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
       runAsUser: 65534
 clickhouse:
+  logArchiveReader:
+    # clickhouse.logArchiveReader.roleArn -- Optional separate IAM role for ClickHouse to assume when reading the archive. Leave both reader settings empty to use the role in clickhouse.serviceAccount.annotations (`eks.amazonaws.com/role-arn`) directly.
+    # @section -- Public
+    roleArn: ""
+    # clickhouse.logArchiveReader.credentialsSecret -- Alternatively authenticate archive reads using an existing Secret with access_key_id and secret_access_key. Restart ClickHouse after rotating these keys.
+    # @section -- Public
+    credentialsSecret: ""
+  # clickhouse.parentRendersStatefulSets -- The platform supplies the Collector archive configuration when rendering ClickHouse shards.
+  # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+  parentRendersStatefulSets: true
   # clickhouse.podAnnotations -- Extra annotations on the ClickHouse pods. Merged with the chart's own annotations.
   # @section -- Public
   podAnnotations: {}
@@ -3517,16 +3527,16 @@ clickhouse:
     enabled: false
 opentelemetry-collector:
   logArchive:
-    # opentelemetry-collector.logArchive.enabled -- Write a best-effort archive copy of experimental OTel logs. Requires experimentalOtelLogs and a Collector image with awss3 and stsarchiveparquet.
+    # opentelemetry-collector.logArchive.enabled -- Write a best-effort archive copy of experimental OTel logs to S3. Also provision `log_archive_v1` for cold queries when a ClickHouse service-account role annotation or an explicit reader credential is configured. Requires experimentalOtelLogs and a Collector image with awss3 and stsarchiveparquet.
     # @section -- Public
     enabled: false
-    # opentelemetry-collector.logArchive.bucket -- Existing object-storage bucket. Credentials use the Collector's AWS SDK credential chain.
+    # opentelemetry-collector.logArchive.bucket -- Existing archive bucket. Grant the Collector identity write access and the ClickHouse identity ListBucket on the archive prefix and GetObject on its files. The chart does not create IAM policies.
     # @section -- Public
     bucket: ""
     # opentelemetry-collector.logArchive.region -- Object-storage region.
     # @section -- Public
     region: eu-central-1
-    # opentelemetry-collector.logArchive.endpoint -- Optional S3-compatible HTTP(S) endpoint.
+    # opentelemetry-collector.logArchive.endpoint -- Optional S3-compatible HTTP(S) endpoint. For cold queries use the root endpoint; set forcePathStyle for custom hosts other than s3.* or s3-*.
     # @section -- Public
     endpoint: ""
     # opentelemetry-collector.logArchive.forcePathStyle -- Use path-style S3 addressing.

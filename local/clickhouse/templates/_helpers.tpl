@@ -257,3 +257,12 @@ Precedence order: .Values.podLabels (highest) -> .Values.commonLabels (middle) -
 {{- include "common.tplvalues.render" ( dict "value" $labels "context" $ ) }}
 {{- end }}
 {{- end -}}
+
+{{/* A separate role or Secret takes precedence over the pod's annotated role. */}}
+{{- define "clickhouse.logArchiveReaderMode" -}}
+{{- $reader := .logArchiveReader | default dict -}}
+{{- if $reader.credentialsSecret -}}secret
+{{- else if $reader.roleArn -}}role
+{{- else if index (.serviceAccount.annotations | default dict) "eks.amazonaws.com/role-arn" -}}pod
+{{- end -}}
+{{- end -}}

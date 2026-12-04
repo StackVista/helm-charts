@@ -997,6 +997,8 @@ Values are documented by support level.
 | clickhouse.backup.scheduled.full_schedule | Cron schedule for full ClickHouse backups. | string | `"45 0 * * *"` |
 | clickhouse.backup.scheduled.incremental_schedule | Cron schedule for incremental ClickHouse backups. | string | `"45 3-23 * * *"` |
 | clickhouse.backup.tolerations | Tolerations for the ClickHouse backup CronJob. Falls back to `global.suseObservability` when unset. | string | `nil` |
+| clickhouse.logArchiveReader.credentialsSecret | Alternatively authenticate archive reads using an existing Secret with access_key_id and secret_access_key. Restart ClickHouse after rotating these keys. | string | `""` |
+| clickhouse.logArchiveReader.roleArn | Optional separate IAM role for ClickHouse to assume when reading the archive. Leave both reader settings empty to use the role in clickhouse.serviceAccount.annotations (`eks.amazonaws.com/role-arn`) directly. | string | `""` |
 | clickhouse.logLevel | ClickHouse server log level, for example `information`, `debug` or `trace`. | string | `"information"` |
 | clickhouse.nodeSelector | Node labels for pod assignment of the ClickHouse pods. | object | `{}` |
 | clickhouse.persistence.size | Size of persistent volume for each clickhouse pod | string | `nil` |
@@ -1133,9 +1135,9 @@ Values are documented by support level.
 | opentelemetry-collector.gateway | Gateway API route for the OpenTelemetry collector: `enabled`, `kind` (`HTTPRoute` or `GRPCRoute`), `parentRefs` (required when enabled), `hostnames`, `annotations`, `path`, `pathType`, `filters`, `timeouts`, `port`, and `additionalGateways`. | object | `{"additionalGateways":[],"annotations":{},"enabled":false,"filters":[],"hostnames":[],"kind":"HTTPRoute","parentRefs":[],"path":"/","pathType":"PathPrefix","timeouts":{}}` |
 | opentelemetry-collector.ingress | Ingress for the OpenTelemetry collector OTLP endpoints: `enabled`, `annotations`, `ingressClassName`, `hosts` (each path takes `path`, `pathType`, `port` and an optional `serviceName`), `tls`, and `additionalIngresses` (each with a unique `name`). Cannot be enabled together with `opentelemetry-collector.gateway`. | object | `{"additionalIngresses":[],"enabled":false}` |
 | opentelemetry-collector.logArchive.batchTimeout | How long the archive processor waits before flushing a partial batch. | string | `"2s"` |
-| opentelemetry-collector.logArchive.bucket | Existing object-storage bucket. Credentials use the Collector's AWS SDK credential chain. | string | `""` |
-| opentelemetry-collector.logArchive.enabled | Write a best-effort archive copy of experimental OTel logs. Requires experimentalOtelLogs and a Collector image with awss3 and stsarchiveparquet. | bool | `false` |
-| opentelemetry-collector.logArchive.endpoint | Optional S3-compatible HTTP(S) endpoint. | string | `""` |
+| opentelemetry-collector.logArchive.bucket | Existing archive bucket. Grant the Collector identity write access and the ClickHouse identity ListBucket on the archive prefix and GetObject on its files. The chart does not create IAM policies. | string | `""` |
+| opentelemetry-collector.logArchive.enabled | Write a best-effort archive copy of experimental OTel logs to S3. Also provision `log_archive_v1` for cold queries when a ClickHouse service-account role annotation or an explicit reader credential is configured. Requires experimentalOtelLogs and a Collector image with awss3 and stsarchiveparquet. | bool | `false` |
+| opentelemetry-collector.logArchive.endpoint | Optional S3-compatible HTTP(S) endpoint. For cold queries use the root endpoint; set forcePathStyle for custom hosts other than s3.* or s3-*. | string | `""` |
 | opentelemetry-collector.logArchive.forcePathStyle | Use path-style S3 addressing. | bool | `false` |
 | opentelemetry-collector.logArchive.maxBytesPerFile | Maximum OTLP input bytes per archive export batch. The encoded Parquet file size can differ. | int | `16777216` |
 | opentelemetry-collector.logArchive.maxConcurrentRequests | Number of concurrent workers writing queued archive requests. | int | `2` |

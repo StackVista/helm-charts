@@ -114,6 +114,10 @@ Sum of 'BaseMemoryConsumption', 'Xmx' and 'DirectMemory' totals to pod's memory 
   {{- $_ := set $openEnvVars "CONFIG_FORCE_stackstate_singleWriter_releaseRevision" "1" }}
 {{- end -}}
 {{- if .Values.global.features.experimentalOtelLogs }}
+  {{- $archive := (index .Values "opentelemetry-collector").logArchive }}
+  {{- if and $archive.enabled (include "clickhouse.logArchiveReaderMode" .Values.clickhouse) (has .ServiceName (list "api" "server")) }}
+    {{- $_ := set $openEnvVars "OTEL_LOGS_COLD_PARTITION_INTERVAL" $archive.partitionInterval }}
+  {{- end }}
   {{- $_ := set $openEnvVars "CONFIG_FORCE_stackstate_featureSwitches_otelLogs" "true" }}
   {{- $_ := set $openEnvVars "CONFIG_FORCE_stackstate_receiver_featureSwitches_otelLogs" "true" }}
   {{- $_ := set $openEnvVars "CONFIG_FORCE_stackstate_logs_retentionDays" (include "suse-observability.global.receiverRetention" . | trim) }}

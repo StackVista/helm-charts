@@ -1,6 +1,7 @@
 package test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/gruntwork-io/terratest/modules/helm"
@@ -8,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gitlab.com/StackVista/DevOps/helm-charts/helmtestutil"
 	"gopkg.in/yaml.v3"
+	corev1 "k8s.io/api/core/v1"
 )
 
 func archiveValues() map[string]string {
@@ -152,6 +154,80 @@ func TestLogArchiveValidation(t *testing.T) {
 			})
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tc.message)
+		})
+	}
+}
+
+func TestLogArchiveReader(t *testing.T) {
+	const name = "suse-observability-clickhouse-log-archive"
+	values := archiveValues()
+	_, disabled := renderedLogsConfig(t, values)
+	assert.NotContains(t, disabled.ConfigMaps, name)
+	assert.NotContains(t, disabled.Statefulsets["suse-observability-clickhouse-shard0"].Spec.Template.Annotations, "checksum/log-archive")
+	values["clickhouse.logArchiveReader.credentialsSecret"] = "archive-reader"
+	values["opentelemetry-collector.logArchive.prefix"] = "installations/example/logs"
+	values["opentelemetry-collector.logArchive.partitionInterval"] = "daily"
+	values["opentelemetry-collector.logArchive.endpoint"] = "https://s3.example.com"
+	values["opentelemetry-collector.logArchive.forcePathStyle"] = "true"
+	values["clickhouse.shards"] = "2"
+	_, result := renderedLogsConfig(t, values)
+	assert.NotContains(t, result.ConfigMaps["suse-observability-api"].Data["application_stackstate.conf"], "s3_allow_server_credentials_in_user_queries")
+	xml := result.ConfigMaps[name].Data["log-archive.xml"]
+	require.Contains(t, xml, `<url overridable="false">https://s3.example.com/example-log-archive/installations/example/logs/</url>`)
+	require.Contains(t, xml, `<secret_access_key from_env="LOG_ARCHIVE_SECRET_ACCESS_KEY"`)
+	for i := 0; i < 2; i++ {
+		pod := result.Statefulsets[fmt.Sprintf("suse-observability-clickhouse-shard%d", i)].Spec.Template
+		assert.NotEmpty(t, pod.Annotations["checksum/log-archive"])
+		assert.Contains(t, pod.Spec.Volumes, corev1.Volume{Name: "log-archive", VolumeSource: corev1.VolumeSource{ConfigMap: &corev1.ConfigMapVolumeSource{LocalObjectReference: corev1.LocalObjectReference{Name: name}}}})
+		assert.Contains(t, pod.Spec.Containers[0].VolumeMounts, corev1.VolumeMount{Name: "log-archive", MountPath: "/bitnami/clickhouse/etc/conf.d/log-archive", ReadOnly: true})
+		assert.Contains(t, pod.Spec.Containers[0].Env, corev1.EnvVar{Name: "LOG_ARCHIVE_SECRET_ACCESS_KEY", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "archive-reader"}, Key: "secret_access_key"}}})
+	}
+	assert.Contains(t, result.Deployments["suse-observability-api"].Spec.Template.Spec.Containers[0].Env, corev1.EnvVar{Name: "OTEL_LOGS_COLD_PARTITION_INTERVAL", Value: "daily"})
+}
+
+func TestLogArchiveReaderPodIdentity(t *testing.T) {
+	const role = "arn:aws:iam::000000000000:role/example-clickhouse"
+	const setting = "clickhouse_setting_s3_allow_server_credentials_in_user_queries"
+	values := archiveValues()
+	values[`clickhouse.serviceAccount.annotations.eks\.amazonaws\.com/role-arn`] = role
+	_, r := renderedLogsConfig(t, values)
+	pod := r.Statefulsets["suse-observability-clickhouse-shard0"].Spec.Template
+	assert.Equal(t, role, r.ServiceAccounts[pod.Spec.ServiceAccountName].Annotations["eks.amazonaws.com/role-arn"])
+	xml := r.ConfigMaps["suse-observability-clickhouse-log-archive"].Data["log-archive.xml"]
+	assert.Contains(t, xml, `<use_environment_credentials overridable="false">1</use_environment_credentials>`)
+	assert.NotContains(t, xml, "role_arn")
+	assert.NotContains(t, xml, "access_key")
+	assert.NotEmpty(t, pod.Annotations["checksum/log-archive"])
+	assert.Contains(t, r.Deployments["suse-observability-api"].Spec.Template.Spec.Containers[0].Env, corev1.EnvVar{Name: "OTEL_LOGS_COLD_PARTITION_INTERVAL", Value: "hourly"})
+	assert.Contains(t, r.ConfigMaps["suse-observability-api"].Data["application_stackstate.conf"], setting)
+	assert.NotContains(t, r.ConfigMaps["suse-observability-initializer"].Data["application_stackstate.conf"], setting)
+}
+
+func TestLogArchiveReaderRole(t *testing.T) {
+	values := archiveValues()
+	values["clickhouse.logArchiveReader.roleArn"] = "arn:aws:iam::000000000000:role/example-reader"
+	values["stackstate.features.server.split"] = "false"
+	_, result := renderedLogsConfig(t, values)
+	xml := result.ConfigMaps["suse-observability-clickhouse-log-archive"].Data["log-archive.xml"]
+	assert.Contains(t, xml, `<url overridable="false">https://example-log-archive.s3.eu-central-1.amazonaws.com/logs/</url>`)
+	assert.Contains(t, xml, `<role_arn overridable="false">arn:aws:iam::000000000000:role/example-reader</role_arn>`)
+	assert.NotContains(t, xml, "access_key")
+	assert.NotContains(t, result.ConfigMaps[monolithComponent].Data["application_stackstate.conf"], "s3_allow_server_credentials_in_user_queries")
+	assert.Contains(t, result.Deployments[monolithComponent].Spec.Template.Spec.Containers[0].Env, corev1.EnvVar{Name: "OTEL_LOGS_COLD_PARTITION_INTERVAL", Value: "hourly"})
+}
+
+func TestLogArchiveReaderRejectsAmbiguousConfiguration(t *testing.T) {
+	for _, tc := range []struct{ field, value, message string }{
+		{"clickhouse.logArchiveReader.roleArn", "example-role", "set only one"},
+		{"opentelemetry-collector.logArchive.endpoint", "https://s3.example.com/gateway", "root S3 endpoint"},
+		{"opentelemetry-collector.logArchive.endpoint", "https://objects.example.com", "forcePathStyle=true"},
+	} {
+		t.Run(tc.value, func(t *testing.T) {
+			values := archiveValues()
+			values["clickhouse.logArchiveReader.credentialsSecret"] = "archive-reader"
+			values[tc.field] = tc.value
+			_, err := helmtestutil.RenderHelmTemplateOpts(t, "suse-observability", &helm.Options{ValuesFiles: []string{"values/otel_logs_with_traces_valid.yaml"}, SetValues: values})
+			require.ErrorContains(t, err, tc.message)
 		})
 	}
 }
