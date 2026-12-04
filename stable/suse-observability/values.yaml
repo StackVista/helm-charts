@@ -1188,7 +1188,7 @@ stackstate:
         repository: stackstate/suse-observability-mcp
         # stackstate.components.mcp.image.tag -- Tag used for the `mcp` component Docker image; this will override `stackstate.components.all.image.tag` on a per-service basis.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "20261202052418-0b0b4902"
+        tag: "20261204032839-0b0b4902"
       # stackstate.components.mcp.replicaCount -- Number of `mcp` replicas.
       # @section -- Public
       replicaCount: 1
@@ -1242,7 +1242,7 @@ stackstate:
         repository: stackstate/suse-observability-borg
         # stackstate.components.aiAssistant.image.tag -- Tag used for the `ai-assistant` component Docker image; this will override `stackstate.components.all.image.tag` on a per-service basis.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "20261123034211-0612c638"
+        tag: "20261204034118-94586084"
       serviceAccount:
         # stackstate.components.aiAssistant.serviceAccount.annotations -- Annotations for the ai-assistant `ServiceAccount`. Useful for e.g. AWS IAM Role binding via IRSA: `eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/my-ai-assistant-role`.
         # @section -- Public
@@ -1641,7 +1641,7 @@ stackstate:
           repository: stackstate/container-tools
           # stackstate.components.router.mode.image.tag -- Container image tag for router mode containers.
           # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-          tag: "1.8.6-so64"
+          tag: "1.8.6-so65"
           # stackstate.components.router.mode.image.pullPolicy -- Image pull policy for router mode containers.
           # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
           pullPolicy:
@@ -2039,7 +2039,7 @@ stackstate:
         repository: stackstate/clickhouse
         # stackstate.components.clickhouseCleanup.image.tag -- Container image tag for 'clickhouseCleanup' containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "26.8.46.6-so1"
+        tag: "26.8.48.11-so1"
         # stackstate.components.clickhouseCleanup.image.pullPolicy -- Image pull policy `clickhouseCleanup` containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -2166,7 +2166,7 @@ stackstate:
         repository: stackstate/container-tools
         # stackstate.components.containerTools.image.tag -- Container image tag for container-tools containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.8.6-so64"
+        tag: "1.8.6-so65"
         # stackstate.components.containerTools.image.pullPolicy -- Image pull policy for container-tools containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -2587,7 +2587,7 @@ elasticsearch:
   maxUnavailable: 1
   # elasticsearch.imageTag -- Elasticsearch image tag. Updated by updatecli.
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-  imageTag: "8.19.26-so2"
+  imageTag: "8.19.26-so4"
   # elasticsearch.esJavaOpts -- JVM options of the Elasticsearch nodes, mainly the heap (`-Xmx`/`-Xms`). When unset, the sizing profile sets `-Xmx1500m -Xms1500m` on `trial`, `10-nonha` and `20-nonha` and `-Xmx3g -Xms3g` otherwise, each with `-Des.allow_insecure_settings=true`. A value replaces these options entirely: keep `-Des.allow_insecure_settings=true`, which backups need, and raise the `elasticsearch.resources` memory with the heap.
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
   esJavaOpts: null
@@ -3226,7 +3226,7 @@ victoria-metrics-0:
       image:
         # victoria-metrics-0.backup.setupCron.image.tag -- Container-tools image for cron setup. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.8.6-so64"
+        tag: "1.8.6-so65"
       # victoria-metrics-0.backup.setupCron.resources -- Resources of the container that sets up the backup cron schedule.
       # @section -- Public
       resources:
@@ -3323,7 +3323,7 @@ victoria-metrics-1:
       image:
         # victoria-metrics-1.backup.setupCron.image.tag -- Container-tools image for cron setup. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.8.6-so64"
+        tag: "1.8.6-so65"
       # victoria-metrics-1.backup.setupCron.resources -- Resources of the container that sets up the backup cron schedule.
       # @section -- Public
       resources:
@@ -3419,7 +3419,7 @@ clickhouse:
     repository: stackstate/clickhouse
     # clickhouse.image.tag -- Container image tag for 'clickhouse' containers.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "26.8.46.6-so1"
+    tag: "26.8.48.11-so1"
   # clickhouse.replicaCount -- Number of ClickHouse replicas per shard to deploy. When using global.suseObservability.sizing.profile, this value is determined by the sizing profile (1 for most profiles, 3 for 4000-ha).
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
   replicaCount: null
@@ -3573,7 +3573,7 @@ kubernetes-rbac-agent:
         repository: stackstate/kubernetes-rbac-agent
         # kubernetes-rbac-agent.containers.rbacAgent.image.tag -- The tag for the docker image
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "e585fa5f-1146-release"
+        tag: "b6e52129-1150-release"
       resources:
         requests:
           # kubernetes-rbac-agent.containers.rbacAgent.resources.requests.memory -- Memory resource requests.
