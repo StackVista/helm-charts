@@ -416,6 +416,23 @@ data:
         check_interval: 5s
         limit_percentage: 80
         spike_limit_percentage: 25
+      # Scraped kubelet series carry the pod only as datapoint labels; move them to the resource so k8sattributes can enrich them per pod and container.
+      transform/scrape-pod:
+        error_mode: ignore
+        metric_statements:
+          - context: datapoint
+            statements:
+              - set(attributes["k8s.namespace.name"], attributes["namespace"]) where attributes["pod"] != nil and attributes["namespace"] != nil
+              - set(attributes["k8s.pod.name"], attributes["pod"]) where attributes["pod"] != nil and attributes["namespace"] != nil
+              - set(attributes["k8s.container.name"], attributes["container"]) where attributes["k8s.pod.name"] != nil and attributes["container"] != nil and attributes["container"] != ""
+              - delete_key(attributes, "container") where attributes["k8s.pod.name"] != nil
+              - delete_key(attributes, "pod") where attributes["k8s.pod.name"] != nil
+              - delete_key(attributes, "namespace") where attributes["k8s.pod.name"] != nil
+      groupbyattrs/pod:
+        keys:
+          - k8s.namespace.name
+          - k8s.pod.name
+          - k8s.container.name
       transform/pod-level:
         error_mode: ignore
         metric_statements:
@@ -423,7 +440,7 @@ data:
           # the shape layer can drop it again, as Agent V2 reports pod metrics without container tags.
           - context: resource
             statements:
-              - set(attributes["sts.pod_level"], true) where attributes["k8s.pod.uid"] != nil and attributes["k8s.container.name"] == nil
+              - set(attributes["sts.pod_level"], true) where (attributes["k8s.pod.uid"] != nil or attributes["k8s.pod.name"] != nil) and attributes["k8s.container.name"] == nil
       k8sattributes:
         auth_type: serviceAccount
         passthrough: false
@@ -458,10 +475,18 @@ data:
             - tag_name: kube_app_component
               key: app.kubernetes.io/component
               from: pod
+            - tag_name: kube_app_part_of
+              key: app.kubernetes.io/part-of
+              from: pod
         pod_association:
           - sources:
               - from: resource_attribute
                 name: k8s.pod.uid
+          - sources:
+              - from: resource_attribute
+                name: k8s.pod.name
+              - from: resource_attribute
+                name: k8s.namespace.name
           - sources:
               - from: connection
       transform/node-identity:
@@ -714,7 +739,7 @@ data:
       pipelines:
         metrics/native:
           receivers: [kubeletstats, prometheus/cadvisor, prometheus/kubelet, prometheus/probes, prometheus/slis, hostmetrics]
-          processors: [memory_limiter, transform/pod-level, k8sattributes, transform/node-identity, cumulativetodelta, deltatorate, transform/resource-compat, transform/agent-v2-labels, filter/contract, batch]
+          processors: [memory_limiter, transform/scrape-pod, groupbyattrs/pod, transform/pod-level, k8sattributes, transform/node-identity, cumulativetodelta, deltatorate, transform/resource-compat, transform/agent-v2-labels, filter/contract, batch]
           exporters: [otlphttp/suse-observability{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
         metrics/self:
           receivers: [prometheus/self]

@@ -109,14 +109,14 @@ func TestNodeCollectorEnabled(t *testing.T) {
 	for _, receiver := range []string{"kubeletstats", "prometheus/cadvisor", "prometheus/kubelet", "prometheus/probes", "prometheus/slis", "hostmetrics"} {
 		assert.Contains(t, config.Receivers, receiver)
 	}
-	for _, processor := range []string{"memory_limiter", "transform/pod-level", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/contract", "batch"} {
+	for _, processor := range []string{"memory_limiter", "transform/scrape-pod", "groupbyattrs/pod", "transform/pod-level", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/contract", "batch"} {
 		assert.Contains(t, config.Processors, processor)
 	}
 	assert.Contains(t, config.Exporters, "otlphttp/suse-observability")
 	assert.Contains(t, config.Exporters, "debug")
 	assert.Contains(t, config.Extensions, "pprof")
 	assert.Contains(t, config.Service.Extensions, "pprof")
-	assert.Equal(t, []string{"memory_limiter", "transform/pod-level", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/contract", "batch"},
+	assert.Equal(t, []string{"memory_limiter", "transform/scrape-pod", "groupbyattrs/pod", "transform/pod-level", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/contract", "batch"},
 		config.Service.Pipelines["metrics/native"].Processors)
 	assert.Equal(t, []string{"otlphttp/suse-observability"}, config.Service.Pipelines["metrics/native"].Exporters)
 	assert.Equal(t, []string{"otlphttp/suse-observability"}, config.Service.Pipelines["metrics/self"].Exporters)
@@ -448,7 +448,7 @@ func TestNodeCollectorPodLevelResourcesWithoutContainer(t *testing.T) {
 	processors := config.Service.Pipelines["metrics/native"].Processors
 	assert.Less(t, indexOf(processors, "transform/pod-level"), indexOf(processors, "k8sattributes"))
 	assert.Contains(t, transformStatements(config, "transform/pod-level"),
-		`set(attributes["sts.pod_level"], true) where attributes["k8s.pod.uid"] != nil and attributes["k8s.container.name"] == nil`)
+		`set(attributes["sts.pod_level"], true) where (attributes["k8s.pod.uid"] != nil or attributes["k8s.pod.name"] != nil) and attributes["k8s.container.name"] == nil`)
 	statements := transformStatements(config, "transform/agent-v2-labels")
 	for _, attribute := range []string{"k8s.container.name", "container.id", "container.image.name", "container.image.tag", "container.image.repo_digests"} {
 		assert.Contains(t, statements, `delete_key(attributes, "`+attribute+`") where attributes["sts.pod_level"] == true`)
@@ -463,4 +463,44 @@ func indexOf[T comparable](items []T, item T) int {
 		}
 	}
 	return -1
+}
+
+func TestNodeCollectorScrapedSeriesEnrichedPerPod(t *testing.T) {
+	resources := renderNodeCollector(t, "values/node-collector-enabled.yaml")
+	config := nodeCollectorConfigFrom(t, resources)
+	processors := config.Service.Pipelines["metrics/native"].Processors
+	assert.Less(t, indexOf(processors, "transform/scrape-pod"), indexOf(processors, "groupbyattrs/pod"))
+	assert.Less(t, indexOf(processors, "groupbyattrs/pod"), indexOf(processors, "transform/pod-level"))
+	assert.Less(t, indexOf(processors, "transform/pod-level"), indexOf(processors, "k8sattributes"))
+
+	statements := transformStatements(config, "transform/scrape-pod")
+	assert.Contains(t, statements, `set(attributes["k8s.pod.name"], attributes["pod"]) where attributes["pod"] != nil and attributes["namespace"] != nil`)
+	assert.Contains(t, statements, `set(attributes["k8s.container.name"], attributes["container"]) where attributes["k8s.pod.name"] != nil and attributes["container"] != nil and attributes["container"] != ""`)
+	assert.Contains(t, statements, `delete_key(attributes, "pod") where attributes["k8s.pod.name"] != nil`)
+
+	groupByAttrs, ok := config.Processors["groupbyattrs/pod"].(map[string]any)
+	require.True(t, ok)
+	assert.Equal(t, []any{"k8s.namespace.name", "k8s.pod.name", "k8s.container.name"}, groupByAttrs["keys"])
+
+	k8sAttributes := config.Processors["k8sattributes"].(map[string]any)
+	assert.Contains(t, k8sAttributes["pod_association"], map[string]any{"sources": []any{
+		map[string]any{"from": "resource_attribute", "name": "k8s.pod.name"},
+		map[string]any{"from": "resource_attribute", "name": "k8s.namespace.name"},
+	}})
+	extract := k8sAttributes["extract"].(map[string]any)
+	assert.Contains(t, extract["labels"], map[string]any{"tag_name": "kube_app_part_of", "key": "app.kubernetes.io/part-of", "from": "pod"})
+	for _, attribute := range []string{"k8s.deployment.name", "k8s.replicaset.name", "k8s.daemonset.name", "k8s.statefulset.name", "container.id"} {
+		assert.Contains(t, extract["metadata"], attribute)
+	}
+
+	clusterRole := resources.ClusterRoles[nodeCollectorName]
+	found := false
+	for _, rule := range clusterRole.Rules {
+		if len(rule.APIGroups) == 1 && rule.APIGroups[0] == "apps" && len(rule.Resources) == 1 && rule.Resources[0] == "replicasets" {
+			found = true
+		}
+	}
+	assert.True(t, found, "node collector needs replicasets to resolve deployment owners")
+
+	assert.True(t, strings.HasSuffix(resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0].Image, ":v0.0.81-agent"))
 }
