@@ -68,9 +68,9 @@ func TestPDBNamingBaselineCompatibility(t *testing.T) {
 			},
 			disabled: []string{"ai-assistant", "mcp", "workload-observer", "authorization-sync", "victoriametrics"}},
 		{name: "ha", release: "nightly", fixture: "split",
-			valuesFile: "values/global_sizing_150_ha.yaml"},
+			valuesFile: "values/global_sizing_150_ha.yaml", set: map[string]string{"stackstate.features.server.split": "null"}},
 		{name: "nonha", release: "nightly", fixture: "nonha",
-			valuesFile: "values/global_sizing_50_nonha.yaml"},
+			valuesFile: "values/global_sizing_50_nonha.yaml", set: map[string]string{"stackstate.features.server.split": "null"}},
 	} {
 		t.Run(fmt.Sprintf("%s", tc.name), func(t *testing.T) {
 			fixture := tc.fixture

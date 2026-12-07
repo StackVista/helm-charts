@@ -133,7 +133,7 @@ func TestNoClusterWideModificationRights(t *testing.T) {
 }
 
 func TestServicePortChange(t *testing.T) {
-	output := helmtestutil.RenderHelmTemplate(t, "suse-observability-agent", "values/minimal.yaml", "values/clustercheck_service_port_override.yaml")
+	output := helmtestutil.RenderHelmTemplate(t, "suse-observability-agent", "values/minimal.yaml", "values/cluster_agent_service_port_override.yaml")
 	resources := helmtestutil.NewKubernetesResources(t, output)
 
 	cluster_agent_service := resources.Services["suse-observability-agent-cluster-agent"]

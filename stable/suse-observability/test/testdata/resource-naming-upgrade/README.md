@@ -2,7 +2,8 @@
 
 These fixtures were rendered from the pre-migration commit
 `fb9ac7bdd560540778e6b162582986a1506e68d7`, using that commit's main chart,
-local dependencies, and `test/values/full.yaml`. Scenario overrides are defined
+local dependencies, and the current `test/values/full.yaml` (regenerated when a
+sizing profile became required). Scenario overrides are defined
 in `TestResourceNamingUpgradeCompatibility`. The namespace is explicitly
 `observability`, independent of the developer's kubeconfig.
 
@@ -22,6 +23,9 @@ suffixes. PDB specifications remain unchanged.
 The same explicit allowlist covers the 20 newly canonical main-chart
 ServiceMonitor names. UI retains its existing historical migration allowance;
 S3Proxy monitoring is checked separately because this baseline cannot render it.
+The baseline rendered one receiver ServiceMonitor even when the profile split
+the receiver; the allowlist expects the three split monitors with the same
+selector labels instead.
 It then compares those expectations with a fresh rendering of the current chart.
 Unexpected additions or removals also fail.
 

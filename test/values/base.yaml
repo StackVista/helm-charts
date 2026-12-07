@@ -1,4 +1,5 @@
-baseUrl: "https://some-test-helm-render.stackstate.io"
-license: "some-test-license-key"
-baseConfig:
-  generate: true
+global:
+  suseObservability:
+    baseUrl: "https://some-test-helm-render.stackstate.io"
+    license: "some-test-license-key"
+    adminPassword: "some-test-password"

@@ -739,7 +739,7 @@
     "serviceAccountName": "suse-observability-rbac-agent",
     "volumes": null
   },
-  "Deployment/suse-observability-receiver": {
+  "Deployment/suse-observability-receiver-base": {
     "containers/receiver/envFrom": [
       {
         "secretRef": {
@@ -751,7 +751,71 @@
     "namespace": "",
     "selector": {
       "matchLabels": {
-        "app.kubernetes.io/component": "receiver",
+        "app.kubernetes.io/component": "receiver-base",
+        "app.kubernetes.io/instance": "suse-observability",
+        "app.kubernetes.io/name": "suse-observability"
+      }
+    },
+    "volumes": [
+      {
+        "configMap": {
+          "name": "suse-observability-receiver-log"
+        },
+        "name": "config-volume-log"
+      },
+      {
+        "configMap": {
+          "name": "suse-observability-receiver"
+        },
+        "name": "config-volume"
+      }
+    ]
+  },
+  "Deployment/suse-observability-receiver-logs": {
+    "containers/receiver/envFrom": [
+      {
+        "secretRef": {
+          "name": "suse-observability-api-key",
+          "optional": true
+        }
+      }
+    ],
+    "namespace": "",
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/component": "receiver-logs",
+        "app.kubernetes.io/instance": "suse-observability",
+        "app.kubernetes.io/name": "suse-observability"
+      }
+    },
+    "volumes": [
+      {
+        "configMap": {
+          "name": "suse-observability-receiver-log"
+        },
+        "name": "config-volume-log"
+      },
+      {
+        "configMap": {
+          "name": "suse-observability-receiver"
+        },
+        "name": "config-volume"
+      }
+    ]
+  },
+  "Deployment/suse-observability-receiver-process-agent": {
+    "containers/receiver/envFrom": [
+      {
+        "secretRef": {
+          "name": "suse-observability-api-key",
+          "optional": true
+        }
+      }
+    ],
+    "namespace": "",
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/component": "receiver-process-agent",
         "app.kubernetes.io/instance": "suse-observability",
         "app.kubernetes.io/name": "suse-observability"
       }
@@ -1168,7 +1232,7 @@
       ],
       "resources": {
         "requests": {
-          "storage": "2Gi"
+          "storage": "10Gi"
         }
       }
     }
@@ -2558,7 +2622,7 @@
       "release": "suse-observability"
     }
   },
-  "Service/suse-observability-receiver": {
+  "Service/suse-observability-receiver-base": {
     "namespace": "",
     "ports": [
       {
@@ -2575,7 +2639,51 @@
       }
     ],
     "selector": {
-      "app.kubernetes.io/component": "receiver",
+      "app.kubernetes.io/component": "receiver-base",
+      "app.kubernetes.io/instance": "suse-observability",
+      "app.kubernetes.io/name": "suse-observability"
+    }
+  },
+  "Service/suse-observability-receiver-logs": {
+    "namespace": "",
+    "ports": [
+      {
+        "name": "receiver",
+        "port": 7077,
+        "protocol": "TCP",
+        "targetPort": "receiver"
+      },
+      {
+        "name": "metrics",
+        "port": 9404,
+        "protocol": "TCP",
+        "targetPort": "metrics"
+      }
+    ],
+    "selector": {
+      "app.kubernetes.io/component": "receiver-logs",
+      "app.kubernetes.io/instance": "suse-observability",
+      "app.kubernetes.io/name": "suse-observability"
+    }
+  },
+  "Service/suse-observability-receiver-process-agent": {
+    "namespace": "",
+    "ports": [
+      {
+        "name": "receiver",
+        "port": 7077,
+        "protocol": "TCP",
+        "targetPort": "receiver"
+      },
+      {
+        "name": "metrics",
+        "port": 9404,
+        "protocol": "TCP",
+        "targetPort": "metrics"
+      }
+    ],
+    "selector": {
+      "app.kubernetes.io/component": "receiver-process-agent",
       "app.kubernetes.io/instance": "suse-observability",
       "app.kubernetes.io/name": "suse-observability"
     }
@@ -3148,7 +3256,7 @@
           ],
           "resources": {
             "requests": {
-              "storage": "50Gi"
+              "storage": "100Gi"
             }
           }
         }
@@ -3213,7 +3321,7 @@
           ],
           "resources": {
             "requests": {
-              "storage": "250Gi"
+              "storage": "200Gi"
             }
           }
         }

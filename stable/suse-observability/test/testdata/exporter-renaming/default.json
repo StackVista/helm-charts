@@ -37,6 +37,20 @@
         }
       },
       "spec": {
+        "affinity": {
+          "podAntiAffinity": {
+            "requiredDuringSchedulingIgnoredDuringExecution": [
+              {
+                "labelSelector": {
+                  "matchLabels": {
+                    "app.kubernetes.io/component": "prometheus-elasticsearch-exporter"
+                  }
+                },
+                "topologyKey": "kubernetes.io/hostname"
+              }
+            ]
+          }
+        },
         "containers": [
           {
             "command": [
@@ -54,7 +68,6 @@
               "--web.listen-address=:9108",
               "--web.telemetry-path=/metrics"
             ],
-            "env": null,
             "image": "my.registry.com/stackstate/elasticsearch-exporter:naming-fixture",
             "imagePullPolicy": "IfNotPresent",
             "lifecycle": {
@@ -112,8 +125,7 @@
                 ]
               },
               "readOnlyRootFilesystem": true
-            },
-            "volumeMounts": null
+            }
           }
         ],
         "restartPolicy": "Always",
@@ -124,8 +136,7 @@
             "type": "RuntimeDefault"
           }
         },
-        "serviceAccountName": "default",
-        "volumes": null
+        "serviceAccountName": "default"
       }
     }
   }

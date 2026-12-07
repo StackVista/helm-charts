@@ -5,22 +5,13 @@ falling back to values.yaml defaults.
 */}}
 
 {{/*
-Get HBase deployment mode with sizing profile evaluation.
+Get HBase deployment mode: an explicit deployment.mode wins, then the sizing profile.
 
 Usage: {{ include "hbase.deployment.mode" . }}
 Returns: "Distributed" or "Mono"
 */}}
 {{- define "hbase.deployment.mode" -}}
-{{- if and .Values.global .Values.global.suseObservability .Values.global.suseObservability.sizing .Values.global.suseObservability.sizing.profile -}}
-{{- $profileMode := include "common.sizing.hbase.deployment.mode" . | trim -}}
-{{- if $profileMode -}}
-{{- $profileMode -}}
-{{- else -}}
-{{- .Values.deployment.mode | default "Distributed" -}}
-{{- end -}}
-{{- else -}}
-{{- .Values.deployment.mode | default "Distributed" -}}
-{{- end -}}
+{{- .Values.deployment.mode | default (include "common.sizing.hbase.deployment.mode" . | trim) | default "Distributed" -}}
 {{- end -}}
 
 {{/*

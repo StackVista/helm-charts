@@ -1,0 +1,4 @@
+{{- /* In its own directory so it renders before templates that fail on other missing global-mode values. */ -}}
+{{- if not (dig "suseObservability" "sizing" "profile" "" (.Values.global | default dict)) -}}
+  {{- fail "global.suseObservability.sizing.profile is required. The suse-observability-values chart is no longer supported; see https://documentation.suse.com/cloudnative/suse-observability/latest/en/setup/upgrade-stackstate/migrate-to-global-mode.html" -}}
+{{- end -}}

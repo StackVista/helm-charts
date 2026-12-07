@@ -143,9 +143,6 @@
   "ConfigMap/suse-observability-victoria-metrics-0-scripts": {
     "namespace": "observability"
   },
-  "ConfigMap/suse-observability-victoria-metrics-1-scripts": {
-    "namespace": "observability"
-  },
   "ConfigMap/suse-observability-zookeeper": {
     "namespace": "observability"
   },
@@ -736,7 +733,7 @@
       ],
       "resources": {
         "requests": {
-          "storage": "250Gi"
+          "storage": "50Gi"
         }
       }
     }
@@ -937,24 +934,6 @@
       }
     }
   },
-  "PodDisruptionBudget/existing-installation-victoriametrics": {
-    "namespace": "",
-    "selector": {
-      "matchLabels": {
-        "app.kubernetes.io/instance": "nightly",
-        "stackstate-service": "victoriametrics"
-      }
-    },
-    "spec": {
-      "maxUnavailable": 1,
-      "selector": {
-        "matchLabels": {
-          "app.kubernetes.io/instance": "nightly",
-          "stackstate-service": "victoriametrics"
-        }
-      }
-    }
-  },
   "PodDisruptionBudget/existing-installation-vmagent": {
     "namespace": "",
     "selector": {
@@ -1015,46 +994,6 @@
       "selector": {
         "matchLabels": {
           "app": "suse-observability-elasticsearch-master"
-        }
-      }
-    }
-  },
-  "PodDisruptionBudget/suse-observability-kafka": {
-    "namespace": "observability",
-    "selector": {
-      "matchLabels": {
-        "app.kubernetes.io/component": "kafka",
-        "app.kubernetes.io/instance": "nightly",
-        "app.kubernetes.io/name": "kafka"
-      }
-    },
-    "spec": {
-      "maxUnavailable": 1,
-      "selector": {
-        "matchLabels": {
-          "app.kubernetes.io/component": "kafka",
-          "app.kubernetes.io/instance": "nightly",
-          "app.kubernetes.io/name": "kafka"
-        }
-      }
-    }
-  },
-  "PodDisruptionBudget/suse-observability-zookeeper": {
-    "namespace": "observability",
-    "selector": {
-      "matchLabels": {
-        "app.kubernetes.io/component": "zookeeper",
-        "app.kubernetes.io/instance": "nightly",
-        "app.kubernetes.io/name": "zookeeper"
-      }
-    },
-    "spec": {
-      "maxUnavailable": 1,
-      "selector": {
-        "matchLabels": {
-          "app.kubernetes.io/component": "zookeeper",
-          "app.kubernetes.io/instance": "nightly",
-          "app.kubernetes.io/name": "zookeeper"
         }
       }
     }
@@ -1903,29 +1842,6 @@
       "app.kubernetes.io/name": "victoria-metrics-0"
     }
   },
-  "Service/suse-observability-victoria-metrics-1": {
-    "clusterIP": "None",
-    "namespace": "observability",
-    "ports": [
-      {
-        "name": "http",
-        "port": 8428,
-        "protocol": "TCP",
-        "targetPort": "http"
-      },
-      {
-        "name": "supercronic",
-        "port": 9746,
-        "protocol": "TCP",
-        "targetPort": "supercronic"
-      }
-    ],
-    "selector": {
-      "app": "server",
-      "app.kubernetes.io/instance": "nightly",
-      "app.kubernetes.io/name": "victoria-metrics-1"
-    }
-  },
   "Service/suse-observability-victoriametrics": {
     "clusterIP": "None",
     "namespace": "",
@@ -2056,9 +1972,6 @@
   "ServiceAccount/nightly-victoria-metrics-0": {
     "namespace": "observability"
   },
-  "ServiceAccount/nightly-victoria-metrics-1": {
-    "namespace": "observability"
-  },
   "ServiceAccount/suse-observability-ai-assistant": {
     "namespace": ""
   },
@@ -2174,7 +2087,7 @@
           ],
           "resources": {
             "requests": {
-              "storage": "250Gi"
+              "storage": "50Gi"
             }
           }
         }
@@ -2368,7 +2281,7 @@
           ],
           "resources": {
             "requests": {
-              "storage": "250Gi"
+              "storage": "50Gi"
             }
           }
         }
@@ -2408,7 +2321,7 @@
           ],
           "resources": {
             "requests": {
-              "storage": "100Gi"
+              "storage": "60Gi"
             }
           }
         }
@@ -2512,7 +2425,7 @@
           ],
           "resources": {
             "requests": {
-              "storage": "250Gi"
+              "storage": "50Gi"
             }
           }
         }
@@ -2527,60 +2440,6 @@
         "configMap": {
           "defaultMode": 493,
           "name": "suse-observability-victoria-metrics-0-scripts"
-        },
-        "name": "run-backup-script"
-      }
-    ]
-  },
-  "StatefulSet/suse-observability-victoria-metrics-1": {
-    "containers/vmbackup/env/AWS_ACCESS_KEY_ID": {
-      "secretKeyRef": {
-        "key": "accesskey",
-        "name": "suse-observability-s3proxy"
-      }
-    },
-    "containers/vmbackup/env/AWS_SECRET_ACCESS_KEY": {
-      "secretKeyRef": {
-        "key": "secretkey",
-        "name": "suse-observability-s3proxy"
-      }
-    },
-    "namespace": "observability",
-    "selector": {
-      "matchLabels": {
-        "app": "server",
-        "app.kubernetes.io/instance": "nightly",
-        "app.kubernetes.io/name": "victoria-metrics-1"
-      }
-    },
-    "serviceAccountName": "nightly-victoria-metrics-1",
-    "serviceName": "suse-observability-victoria-metrics-1",
-    "volumeClaimTemplates": [
-      {
-        "metadata": {
-          "name": "server-volume"
-        },
-        "spec": {
-          "accessModes": [
-            "ReadWriteOnce"
-          ],
-          "resources": {
-            "requests": {
-              "storage": "250Gi"
-            }
-          }
-        }
-      }
-    ],
-    "volumes": [
-      {
-        "emptyDir": {},
-        "name": "crontab"
-      },
-      {
-        "configMap": {
-          "defaultMode": 493,
-          "name": "suse-observability-victoria-metrics-1-scripts"
         },
         "name": "run-backup-script"
       }

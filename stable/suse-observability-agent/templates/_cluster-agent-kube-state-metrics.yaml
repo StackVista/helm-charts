@@ -1,14 +1,8 @@
 {{- define "cluster-agent-kube-state-metrics" -}}
-{{- if .Values.clusterAgent.collection.kubeStateMetrics.clusterCheck }}
-cluster_check: true
-{{- end }}
 init_config:
 instances:
   - collectors:
     {{- include "stackstate-k8s-agent.kubeStateMetrics.collectors" . | nindent 4 }}
-    {{- if .Values.clusterAgent.collection.kubeStateMetrics.clusterCheck }}
-    skip_leader_election: true
-    {{- end }}
     labels_as_tags:
     {{- .Values.clusterAgent.collection.kubeStateMetrics.labelsAsTags | toYaml | nindent 6 }}
     annotations_as_tags:

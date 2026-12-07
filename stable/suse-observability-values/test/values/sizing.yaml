@@ -1,5 +1,0 @@
-baseUrl: "http://some-test-helm-render.stackstate.io"
-baseConfig:
-  generate: false
-sizing:
-  profile: "10-nonha"

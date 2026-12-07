@@ -1,11 +1,12 @@
 global:
+  suseObservability:
+    sizing:
+      profile: "150-ha"
+    license: "00000-00000-00000"
+    baseUrl: "https://some-test-helm-render.stackstate.io"
+    adminPassword: "test"
   receiverApiKey: API_KEY
 stackstate:
-  license:
-    key: 00000-00000-00000
-  baseUrl: https://some-test-helm-render.stackstate.io
-  authentication:
-    adminPassword: test
   admin:
     authentication:
       password: test

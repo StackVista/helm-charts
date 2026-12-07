@@ -428,7 +428,6 @@ jobs:
       - run: |
           ./scripts/ci/build_nested_local_deps.sh stable/suse-observability
           helm dependencies build stable/suse-observability
-          helm dependencies build stable/suse-observability-values
           go mod download
           go test -v ./test/...
       - uses: actions/upload-artifact@v6

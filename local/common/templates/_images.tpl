@@ -33,8 +33,7 @@ imagePullSecrets:
 {{/*
 Return the image registry
 {{ include "common.image.registry" ( dict "image" . "context" $) }}
-When global.suseObservability is enabled (global mode), defaults to registry.rancher.com
-to match the suse-observability-values chart behavior.
+When global.suseObservability is enabled (global mode), defaults to registry.rancher.com.
 */}}
 {{- define "common.image.registry" -}}
   {{- if .context.Values.global }}

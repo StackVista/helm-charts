@@ -1,8 +1,9 @@
 # Router Deployment naming compatibility
 
 The three snapshots were generated before the router rename from revision
-`bc48f2d39214bdf67f552ab3a93f9100b3ed80f4`, with its packaged dependencies and
-Helm 3.19.0. The source revision is an ancestor of this change.
+`12981a45b5c20c6a19d363685f4eb73b5944dff4`, the parent of the rename commit,
+with its packaged dependencies and Helm 3.19.0. They were regenerated with the
+current `values/full.yaml` when a sizing profile became required.
 
 Only the Deployment name moves from `<legacy-fullname>-router` to
 `suse-observability-router`. The Service, selectors, accounts, RBAC, credential
@@ -43,6 +44,9 @@ ROUTER_NAMING_BASELINE_CHART=/path/to/export/stable/suse-observability \
 ```
 
 This check compares the baseline to the frozen fixtures; it never rewrites them.
+To regenerate them from the same baseline, set `ROUTER_NAMING_BASELINE_WRITE`
+instead and run `^TestRouterNamingBaselineGeneration$`. Review the diff: only
+input-driven changes are expected.
 Install and upgrade rendering must reproduce identical snapshots. Additional
 before/after comparisons cover namespaces, root/global overrides and affixes,
 long names, split/monolithic services, Argo CD, and all three router modes.

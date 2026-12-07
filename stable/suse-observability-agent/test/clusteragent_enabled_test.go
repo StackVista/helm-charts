@@ -52,24 +52,11 @@ func TestAgentFullyDisabledRendersNoAgentResources(t *testing.T) {
 // The agent is switched off as a whole rather than component by component. Leaving the node agent
 // on without a cluster agent makes every node agent read cluster-wide metadata from the API server
 // itself, which scales with node count.
-//
-// The checks agent is disabled here so only the node-agent validation can fire. Without that, both
-// validations are eligible and the test passes on whichever runs first, so it would keep passing if
-// the node-agent guard were removed and the ordering happened to change.
 func TestNodeAgentWithoutClusterAgentIsRejected(t *testing.T) {
-	err := helmtestutil.RenderHelmTemplateError(t, "suse-observability-agent", "values/minimal.yaml", "values/cluster-and-checks-agent-disabled.yaml")
+	err := helmtestutil.RenderHelmTemplateError(t, "suse-observability-agent", "values/minimal.yaml", "values/cluster-agent-disabled.yaml")
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "nodeAgent.enabled is true but clusterAgent.enabled is false")
-}
-
-// checksAgent.enabled defaults to true, so this is what a user gets by disabling the cluster agent
-// and the node agent but forgetting the checks agent.
-func TestChecksAgentWithoutClusterAgentIsRejected(t *testing.T) {
-	err := helmtestutil.RenderHelmTemplateError(t, "suse-observability-agent", "values/minimal.yaml", "values/cluster-agent-disabled.yaml", "values/node-agent-disabled.yaml")
-
-	require.Error(t, err)
-	assert.Contains(t, err.Error(), "checksAgent.enabled is true but clusterAgent.enabled is false")
 }
 
 func TestNodeAgentDisabledOnItsOwnIsAllowed(t *testing.T) {
@@ -105,7 +92,7 @@ func TestNodeAgentDisabledSuppressesItsOptionalResourcesToo(t *testing.T) {
 // to survive the node agent being disabled or the binding points at nothing and the checks agent
 // silently loses its permissions.
 func TestChecksAgentKeepsItsRoleWhenNodeAgentDisabled(t *testing.T) {
-	output := helmtestutil.RenderHelmTemplate(t, "suse-observability-agent", "values/minimal.yaml", "values/node-agent-disabled.yaml")
+	output := helmtestutil.RenderHelmTemplate(t, "suse-observability-agent", "values/minimal.yaml", "values/node-agent-disabled.yaml", "values/checks-agent-enabled.yaml")
 	resources := helmtestutil.NewKubernetesResources(t, output)
 
 	binding, found := resources.ClusterRoleBindings["suse-observability-agent-checks-agent"]
@@ -119,7 +106,7 @@ func TestChecksAgentKeepsItsRoleWhenNodeAgentDisabled(t *testing.T) {
 // agent, and the checks agent service account would otherwise get cluster-wide pods list/watch.
 func TestRetainedNodeAgentRoleDropsProcessAgentPermissions(t *testing.T) {
 	output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability-agent", &helm.Options{
-		ValuesFiles: []string{"values/minimal.yaml", "values/node-agent-disabled.yaml"},
+		ValuesFiles: []string{"values/minimal.yaml", "values/node-agent-disabled.yaml", "values/checks-agent-enabled.yaml"},
 		SetValues: map[string]string{
 			"processAgent.podCorrelation.enabled": "true",
 		},

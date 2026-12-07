@@ -220,7 +220,9 @@ func checkHBasePeripheralNaming(t *testing.T, beforeChart, afterChart string) {
 		}
 		t.Run(fmt.Sprintf("%s", tc.name), func(t *testing.T) {
 			values := componentResourceNameTestValues()
-			values["hbase.deployment.mode"] = "Distributed"
+			if tc.sizing == "" {
+				values["hbase.deployment.mode"] = "Distributed"
+			}
 			values["hbase.all.metrics.enabled"] = "true"
 			values["hbase.all.metrics.servicemonitor.enabled"] = "true"
 			for key, value := range tc.values {
@@ -298,7 +300,7 @@ func checkHBasePeripheralNaming(t *testing.T, beforeChart, afterChart string) {
 					assert.Equal(t, *expected, after.Statefulsets[name], "Only the probe-script volume reference changes in this StatefulSet")
 					assertHBasePeripheralPatches(t, sts, after.Statefulsets[name])
 				}
-				require.Equal(t, !tc.mono, found, "Sizing profiles take precedence over the explicit HBase mode")
+				require.Equal(t, !tc.mono, found, "The sizing profile sets the HBase mode when it is not set explicitly")
 				if !found {
 					assert.NotContains(t, after.ConfigMaps, target)
 				}

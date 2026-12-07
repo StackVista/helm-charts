@@ -91,7 +91,7 @@ func TestCoreStackpackImageRegistry(t *testing.T) {
 		registry string
 		expected string
 	}{
-		{"Default", "values/full.yaml", "", "quay.io"},
+		{"Default", "values/full.yaml", "", "registry.rancher.com"},
 		{"SaaSGlobalRegistry", "values/workload_global_nonha.yaml", "quay.io", "quay.io"},
 		{"GlobalProfile", "values/workload_global_nonha.yaml", "", "registry.rancher.com"},
 		{"CustomGlobalRegistry", "values/workload_global_nonha.yaml", "mirror.example.com", "mirror.example.com"},

@@ -149,7 +149,7 @@ Values are rendered literally, with numbers and booleans converted to strings.
 | console.securityContext.runAsUser | int | `65534` | UID of the Linux user to use for all pod. |
 | console.strategy | object | `{"type":"RollingUpdate"}` | The strategy for the Deployment object. |
 | console.tolerations | string | `nil` | Toleration labels for pod assignment. |
-| deployment.mode | string | `"Distributed"` |  |
+| deployment.mode | Distributed, Mono | `""` | Run a single stackgraph service or split in multiple sub services as hbase-master, hbase-rs .... When empty, the sizing profile decides. |
 | global.commonLabels | object | `{}` | Labels to add to deployments, StatefulSets, and Pods managed by the chart. |
 | global.storageClass | string | `nil` | StorageClass for all PVCs created by the chart. Can be overridden per PVC. |
 | global.wait.image.pullPolicy | string | `""` | Image pull policy for wait containers. |

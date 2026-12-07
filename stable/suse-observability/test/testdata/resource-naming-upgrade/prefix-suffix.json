@@ -690,7 +690,7 @@
       }
     ]
   },
-  "Deployment/global-team-suse-observability-prod-end-receiver": {
+  "Deployment/global-team-suse-observability-prod-end-receiver-base": {
     "containers/receiver/envFrom": [
       {
         "secretRef": {
@@ -702,7 +702,71 @@
     "namespace": "",
     "selector": {
       "matchLabels": {
-        "app.kubernetes.io/component": "receiver",
+        "app.kubernetes.io/component": "receiver-base",
+        "app.kubernetes.io/instance": "suse-observability",
+        "app.kubernetes.io/name": "suse-observability"
+      }
+    },
+    "volumes": [
+      {
+        "configMap": {
+          "name": "global-team-suse-observability-prod-end-receiver-log"
+        },
+        "name": "config-volume-log"
+      },
+      {
+        "configMap": {
+          "name": "global-team-suse-observability-prod-end-receiver"
+        },
+        "name": "config-volume"
+      }
+    ]
+  },
+  "Deployment/global-team-suse-observability-prod-end-receiver-logs": {
+    "containers/receiver/envFrom": [
+      {
+        "secretRef": {
+          "name": "global-team-suse-observability-prod-end-api-key",
+          "optional": true
+        }
+      }
+    ],
+    "namespace": "",
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/component": "receiver-logs",
+        "app.kubernetes.io/instance": "suse-observability",
+        "app.kubernetes.io/name": "suse-observability"
+      }
+    },
+    "volumes": [
+      {
+        "configMap": {
+          "name": "global-team-suse-observability-prod-end-receiver-log"
+        },
+        "name": "config-volume-log"
+      },
+      {
+        "configMap": {
+          "name": "global-team-suse-observability-prod-end-receiver"
+        },
+        "name": "config-volume"
+      }
+    ]
+  },
+  "Deployment/global-team-suse-observability-prod-end-receiver-process-agent": {
+    "containers/receiver/envFrom": [
+      {
+        "secretRef": {
+          "name": "global-team-suse-observability-prod-end-api-key",
+          "optional": true
+        }
+      }
+    ],
+    "namespace": "",
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/component": "receiver-process-agent",
         "app.kubernetes.io/instance": "suse-observability",
         "app.kubernetes.io/name": "suse-observability"
       }
@@ -1155,7 +1219,7 @@
       ],
       "resources": {
         "requests": {
-          "storage": "2Gi"
+          "storage": "10Gi"
         }
       }
     }
@@ -2276,7 +2340,7 @@
       "app.kubernetes.io/name": "suse-observability"
     }
   },
-  "Service/global-team-suse-observability-prod-end-receiver": {
+  "Service/global-team-suse-observability-prod-end-receiver-base": {
     "namespace": "",
     "ports": [
       {
@@ -2293,7 +2357,51 @@
       }
     ],
     "selector": {
-      "app.kubernetes.io/component": "receiver",
+      "app.kubernetes.io/component": "receiver-base",
+      "app.kubernetes.io/instance": "suse-observability",
+      "app.kubernetes.io/name": "suse-observability"
+    }
+  },
+  "Service/global-team-suse-observability-prod-end-receiver-logs": {
+    "namespace": "",
+    "ports": [
+      {
+        "name": "receiver",
+        "port": 7077,
+        "protocol": "TCP",
+        "targetPort": "receiver"
+      },
+      {
+        "name": "metrics",
+        "port": 9404,
+        "protocol": "TCP",
+        "targetPort": "metrics"
+      }
+    ],
+    "selector": {
+      "app.kubernetes.io/component": "receiver-logs",
+      "app.kubernetes.io/instance": "suse-observability",
+      "app.kubernetes.io/name": "suse-observability"
+    }
+  },
+  "Service/global-team-suse-observability-prod-end-receiver-process-agent": {
+    "namespace": "",
+    "ports": [
+      {
+        "name": "receiver",
+        "port": 7077,
+        "protocol": "TCP",
+        "targetPort": "receiver"
+      },
+      {
+        "name": "metrics",
+        "port": 9404,
+        "protocol": "TCP",
+        "targetPort": "metrics"
+      }
+    ],
+    "selector": {
+      "app.kubernetes.io/component": "receiver-process-agent",
       "app.kubernetes.io/instance": "suse-observability",
       "app.kubernetes.io/name": "suse-observability"
     }
@@ -3318,7 +3426,7 @@
           ],
           "resources": {
             "requests": {
-              "storage": "50Gi"
+              "storage": "100Gi"
             }
           }
         }
@@ -3383,7 +3491,7 @@
           ],
           "resources": {
             "requests": {
-              "storage": "250Gi"
+              "storage": "200Gi"
             }
           }
         }

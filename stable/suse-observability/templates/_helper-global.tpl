@@ -47,22 +47,13 @@ Usage:
 
 {{/*
 Get the effective HBase deployment mode.
-Returns "Mono" for non-HA profiles when global sizing is enabled, otherwise uses .Values.hbase.deployment.mode
+An explicit hbase.deployment.mode wins; otherwise the sizing profile decides (Mono for non-HA, Distributed for HA).
 
 Usage:
 {{ include "suse-observability.hbase.deploymentMode" . }}
 */}}
 {{- define "suse-observability.hbase.deploymentMode" -}}
-{{- if include "suse-observability.global.enabled" . -}}
-{{- $mode := include "common.sizing.hbase.deployment.mode" . | trim -}}
-{{- if $mode -}}
-{{- $mode -}}
-{{- else -}}
-{{- .Values.hbase.deployment.mode | default "Distributed" -}}
-{{- end -}}
-{{- else -}}
-{{- .Values.hbase.deployment.mode | default "Distributed" -}}
-{{- end -}}
+{{- .Values.hbase.deployment.mode | default (include "common.sizing.hbase.deployment.mode" . | trim) | default "Distributed" -}}
 {{- end -}}
 
 {{/*
@@ -94,8 +85,7 @@ Usage:
 {{/*
 Get the effective image registry.
 Prefers global.imageRegistry if explicitly set.
-When global mode is enabled and no explicit registry is set, defaults to registry.rancher.com
-to match suse-observability-values chart behavior.
+When global mode is enabled and no explicit registry is set, defaults to registry.rancher.com.
 
 Usage:
 {{ include "suse-observability.global.imageRegistry" . }}
@@ -111,7 +101,7 @@ registry.rancher.com
 {{/*
 Get the effective receiver API key.
 Prefers global.suseObservability.receiverApiKey if enabled, falls back to:
-  1. stackstate.apiKey.key (used by suse-observability-values chart)
+  1. stackstate.apiKey.key (set by the retired suse-observability-values chart)
   2. global.receiverApiKey (deprecated)
   3. stackstate.receiver.apiKey
 
@@ -144,23 +134,18 @@ true
 
 {{/*
 Get the effective server.split value based on sizing profile.
-If explicitly set in stackstate.features.server.split, use that.
+An explicit stackstate.features.server.split wins.
 Otherwise, determine from profile: non-HA profiles (trial, 10-nonha, etc.) = false, HA profiles (150-ha, etc.) = true
 
 Usage:
 {{ include "suse-observability.global.serverSplit" . }}
 */}}
 {{- define "suse-observability.global.serverSplit" -}}
-{{- $explicitValue := "" -}}
-{{- if and .Values.stackstate .Values.stackstate.features .Values.stackstate.features.server -}}
-  {{- if hasKey .Values.stackstate.features.server "split" -}}
-    {{- $explicitValue = .Values.stackstate.features.server.split -}}
-  {{- end -}}
-{{- end -}}
-{{- if ne $explicitValue "" -}}
-{{- $explicitValue -}}
-{{- else if include "suse-observability.global.enabled" . -}}
-  {{- include "common.sizing.stackstate.server.split" . -}}
+{{- $explicit := dig "stackstate" "features" "server" "split" nil .Values.AsMap -}}
+{{- if not (kindIs "invalid" $explicit) -}}
+{{- $explicit -}}
+{{- else -}}
+{{- include "common.sizing.stackstate.server.split" . | trim | default "true" -}}
 {{- end -}}
 {{- end -}}
 
@@ -184,23 +169,18 @@ Usage:
 
 {{/*
 Get the effective receiver.split.enabled value based on sizing profile.
-If explicitly set in stackstate.components.receiver.split.enabled, use that.
+An explicit stackstate.components.receiver.split.enabled wins.
 Otherwise, determine from profile: non-HA profiles = false, HA profiles = true
 
 Usage:
 {{ include "suse-observability.global.receiverSplitEnabled" . }}
 */}}
 {{- define "suse-observability.global.receiverSplitEnabled" -}}
-{{- $explicitValue := "" -}}
-{{- if and .Values.stackstate .Values.stackstate.components .Values.stackstate.components.receiver .Values.stackstate.components.receiver.split -}}
-  {{- if hasKey .Values.stackstate.components.receiver.split "enabled" -}}
-    {{- $explicitValue = .Values.stackstate.components.receiver.split.enabled -}}
-  {{- end -}}
-{{- end -}}
-{{- if ne $explicitValue "" -}}
-{{- $explicitValue -}}
-{{- else if include "suse-observability.global.enabled" . -}}
-  {{- include "common.sizing.stackstate.receiver.split.enabled" . -}}
+{{- $explicit := dig "stackstate" "components" "receiver" "split" "enabled" nil .Values.AsMap -}}
+{{- if not (kindIs "invalid" $explicit) -}}
+{{- $explicit -}}
+{{- else -}}
+{{- include "common.sizing.stackstate.receiver.split.enabled" . | trim | default "false" -}}
 {{- end -}}
 {{- end -}}
 
@@ -291,23 +271,13 @@ Usage:
 {{- end -}}
 
 {{/*
-Get the effective sync tmpToPVC volumeSize.
-Prefers sizing template if global.suseObservability is enabled, falls back to values.yaml.
+Get the effective sync tmpToPVC volumeSize: an explicit value wins, then the sizing profile, then 2Gi.
 
 Usage:
 {{ include "suse-observability.global.syncTmpToPVCVolumeSize" . }}
 */}}
 {{- define "suse-observability.global.syncTmpToPVCVolumeSize" -}}
-{{- if include "suse-observability.global.enabled" . -}}
-  {{- $volumeSize := include "common.sizing.stackstate.sync.tmpToPVC.volumeSize" . | trim -}}
-  {{- if $volumeSize -}}
-    {{- $volumeSize -}}
-  {{- else if and .Values.stackstate.components.sync.tmpToPVC .Values.stackstate.components.sync.tmpToPVC.volumeSize -}}
-    {{- .Values.stackstate.components.sync.tmpToPVC.volumeSize -}}
-  {{- end -}}
-{{- else if and .Values.stackstate.components.sync.tmpToPVC .Values.stackstate.components.sync.tmpToPVC.volumeSize -}}
-  {{- .Values.stackstate.components.sync.tmpToPVC.volumeSize -}}
-{{- end -}}
+{{- dig "volumeSize" "" (.Values.stackstate.components.sync.tmpToPVC | default dict) | default (include "common.sizing.stackstate.sync.tmpToPVC.volumeSize" . | trim) | default "2Gi" -}}
 {{- end -}}
 
 {{/*

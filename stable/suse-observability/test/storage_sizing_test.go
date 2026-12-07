@@ -151,32 +151,6 @@ func TestStorageSizing(t *testing.T) {
 			"suse-observability-workload-observer":    {vctName: "data", size: "888Gi"},
 			"suse-observability-ai-assistant":         {vctName: "data", size: "666Gi"},
 		},
-		"default-nonha": {
-			"suse-observability-clickhouse-shard0":    {vctName: "data", size: "50Gi"},
-			"suse-observability-elasticsearch-master": {vctName: "data", size: "250Gi"},
-			"suse-observability-hbase-stackgraph":     {vctName: "data", size: "250Gi"},
-			"suse-observability-hbase-tephra-mono":    {vctName: "snapshot", size: "1Gi"},
-			"suse-observability-kafka":                {vctName: "data", size: "100Gi"},
-			"suse-observability-victoria-metrics-0":   {vctName: "server-volume", size: "250Gi"},
-			"suse-observability-zookeeper":            {vctName: "data", size: "8Gi"},
-			"suse-observability-vmagent":              {vctName: "tmpdata", size: "10Gi"},
-			"suse-observability-workload-observer":    {vctName: "data", size: "1Gi"},
-			"suse-observability-ai-assistant":         {vctName: "data", size: "1Gi"},
-		},
-		"default-ha": {
-			"suse-observability-clickhouse-shard0":    {vctName: "data", size: "50Gi"},
-			"suse-observability-elasticsearch-master": {vctName: "data", size: "250Gi"},
-			"suse-observability-hbase-hdfs-dn":        {vctName: "data", size: "250Gi"},
-			"suse-observability-hbase-hdfs-nn":        {vctName: "data", size: "20Gi"},
-			"suse-observability-hbase-hdfs-snn":       {vctName: "data", size: "20Gi"},
-			"suse-observability-kafka":                {vctName: "data", size: "100Gi"},
-			"suse-observability-victoria-metrics-0":   {vctName: "server-volume", size: "250Gi"},
-			"suse-observability-victoria-metrics-1":   {vctName: "server-volume", size: "250Gi"},
-			"suse-observability-zookeeper":            {vctName: "data", size: "8Gi"},
-			"suse-observability-vmagent":              {vctName: "tmpdata", size: "10Gi"},
-			"suse-observability-workload-observer":    {vctName: "data", size: "1Gi"},
-			"suse-observability-ai-assistant":         {vctName: "data", size: "1Gi"},
-		},
 	}
 
 	testCases := []struct {
@@ -184,47 +158,6 @@ func TestStorageSizing(t *testing.T) {
 		valuesFiles []string
 		expected    map[string]expectedVCTStorage
 	}{
-		// Legacy sizing profiles
-		{
-			name:        "10-nonha",
-			valuesFiles: []string{"values/values_sizing_10_nonha.yaml"},
-			expected:    expectedStatefulsetStorage["10-nonha"],
-		},
-		{
-			name:        "20-nonha",
-			valuesFiles: []string{"values/values_sizing_20_nonha.yaml"},
-			expected:    expectedStatefulsetStorage["20-nonha"],
-		},
-		{
-			name:        "50-nonha",
-			valuesFiles: []string{"values/values_sizing_50_nonha.yaml"},
-			expected:    expectedStatefulsetStorage["50-nonha"],
-		},
-		{
-			name:        "100-nonha",
-			valuesFiles: []string{"values/values_sizing_100_nonha.yaml"},
-			expected:    expectedStatefulsetStorage["100-nonha"],
-		},
-		{
-			name:        "150-ha",
-			valuesFiles: []string{"values/values_sizing_150_ha.yaml"},
-			expected:    expectedStatefulsetStorage["150-ha"],
-		},
-		{
-			name:        "250-ha",
-			valuesFiles: []string{"values/values_sizing_250_ha.yaml"},
-			expected:    expectedStatefulsetStorage["250-ha"],
-		},
-		{
-			name:        "500-ha",
-			valuesFiles: []string{"values/values_sizing_500_ha.yaml"},
-			expected:    expectedStatefulsetStorage["500-ha"],
-		},
-		{
-			name:        "4000-ha",
-			valuesFiles: []string{"values/values_sizing_4000_ha.yaml"},
-			expected:    expectedStatefulsetStorage["4000-ha"],
-		},
 		// Global sizing profiles
 		{
 			name:        "global-10-nonha",
@@ -265,16 +198,6 @@ func TestStorageSizing(t *testing.T) {
 			name:        "global-4000-ha",
 			valuesFiles: []string{"values/global_sizing_4000_ha.yaml"},
 			expected:    expectedStatefulsetStorage["4000-ha"],
-		},
-		{
-			name:        "default-nonha",
-			valuesFiles: []string{"values/default_nonha_sizing.yaml"},
-			expected:    expectedStatefulsetStorage["default-nonha"],
-		},
-		{
-			name:        "default-ha",
-			valuesFiles: []string{"values/default_ha_sizing.yaml"},
-			expected:    expectedStatefulsetStorage["default-ha"],
 		},
 		// Storage override tests
 		{

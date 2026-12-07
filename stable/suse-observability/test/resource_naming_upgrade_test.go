@@ -40,9 +40,10 @@ func TestResourceNamingUpgradeCompatibility(t *testing.T) {
 			legacyClusterPrefix: "existing-installation",
 			backupLegacyName:    "nightly-backup-sts-hbase-backup", operatorLegacyName: "nightly-kafkaup-operator-kafkaup-config",
 			values: map[string]string{
-				"fullnameOverride":                 "existing-installation",
-				"hbase.deployment.mode":            "Mono",
-				"stackstate.features.server.split": "false",
+				"fullnameOverride":                        "existing-installation",
+				"global.suseObservability.sizing.profile": "10-nonha",
+				"hbase.deployment.mode":                   "Mono",
+				"stackstate.features.server.split":        "false",
 			},
 		},
 		{
@@ -59,6 +60,7 @@ func TestResourceNamingUpgradeCompatibility(t *testing.T) {
 		t.Run(scenario.name, func(t *testing.T) {
 			setValues := map[string]string{
 				"stackstate.features.server.split":                         "true",
+				"stackstate.components.receiver.split.enabled":             "null",
 				"stackstate.components.replicationChecker.enabled":         "true",
 				"stackstate.components.ui.extraEnv.secret.TEST_SECRET":     "example",
 				"stackstate.components.all.metrics.servicemonitor.enabled": "true",
@@ -111,6 +113,7 @@ func TestResourceNamingUpgradeCompatibility(t *testing.T) {
 				}
 			}
 
+			allowSplitReceiverMonitors(t, expected, actual)
 			for resource, fields := range expected {
 				actualFields, found := actual[resource]
 				if assert.True(t, found, "resource removed: %s", resource) {
@@ -472,5 +475,33 @@ func allowResourceNamingMigration(t *testing.T, contract namingUpgradeContract, 
 			require.NoError(t, json.Unmarshal(data, &value))
 			contract[resource][field] = value
 		}
+	}
+}
+
+// The baseline rendered one receiver monitor while a profile split the receiver;
+// monitors now follow the effective split. Selectors are checked in place.
+func allowSplitReceiverMonitors(t *testing.T, expected, actual namingUpgradeContract) {
+	t.Helper()
+	const unsplit = "ServiceMonitor/suse-observability-receiver"
+	fields, found := expected[unsplit]
+	_, unsplitRendered := actual[unsplit]
+	splitRendered := false
+	for resource := range actual {
+		splitRendered = splitRendered || (strings.HasPrefix(resource, "Deployment/") && strings.HasSuffix(resource, "-receiver-base"))
+	}
+	if !found || unsplitRendered || !splitRendered {
+		return
+	}
+	delete(expected, unsplit)
+	for _, part := range []string{"base", "logs", "process-agent"} {
+		monitor := "ServiceMonitor/suse-observability-receiver-" + part
+		require.Contains(t, actual, monitor)
+		selector := fields["selector"].(map[string]interface{})["matchLabels"].(map[string]interface{})
+		split := map[string]interface{}{}
+		for key, value := range selector {
+			split[key] = value
+		}
+		split["app.kubernetes.io/component"] = "receiver-" + part
+		expected[monitor] = map[string]interface{}{"namespace": fields["namespace"], "selector": map[string]interface{}{"matchLabels": split}}
 	}
 }

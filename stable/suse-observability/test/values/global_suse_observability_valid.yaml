@@ -3,6 +3,8 @@ global:
   # imageRegistry is a global setting that works in conjunction with global.suseObservability
   imageRegistry: "my.registry.com"
   suseObservability:
+    sizing:
+      profile: "150-ha"
     license: "test-license-key-12345"
     baseUrl: "http://test.example.com"
     # bcrypt hash of "testpassword"

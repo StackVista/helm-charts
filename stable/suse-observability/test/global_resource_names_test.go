@@ -64,6 +64,7 @@ func TestGlobalResourcesFollowDedicatedHelpers(t *testing.T) {
 						values["pull-secret.enabled"] = "false"
 						values["global.suseObservability.pullSecret.username"] = "fixture-user"
 						values["global.suseObservability.pullSecret.password"] = "fixture-password"
+						values["global.suseObservability.adminPassword"] = ""
 						values["global.suseObservability.adminPasswordBcrypt"] = "$2b$10$N9qo8uLOickgx2ZMRZoMye.IUIrCxGvz9/6pN.XMlqL9hzTgDaPGy"
 						values["global.suseObservability.license"] = "api01"
 						values["global.suseObservability.baseUrl"] = "http://localhost"

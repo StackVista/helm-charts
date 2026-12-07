@@ -46,7 +46,8 @@ func TestAPIKeySecretLookupPreservesCredentials(t *testing.T) {
 		{name: "empty-stored-key", emptyStored: true},
 		{name: "external", external: true, renamed: true, provided: "ignored-key"},
 		{name: "global-external", global: true, external: true, renamed: true, provided: "ignored-key"},
-		{name: "global-omitted", global: true},
+		{name: "global-omitted", global: true, expected: storedKey},
+		{name: "global-fresh-omitted", global: true, missing: true},
 		{name: "global-provided", global: true, provided: "global-key", expected: "global-key"},
 		{name: "global-precedence", global: true, provided: "global-key", expected: "global-key", values: map[string]string{
 			"stackstate.apiKey.key": "legacy-key", "global.receiverApiKey": "older-key", "stackstate.receiver.apiKey": "oldest-key",
@@ -115,14 +116,14 @@ func TestAPIKeySecretLookupPreservesCredentials(t *testing.T) {
 			args := []string{"--dry-run=server", "--disable-openapi-validation", "--kubeconfig", kubeconfig, "--kube-context", "fixture"}
 			output, err := helm.RenderTemplateE(t, options, selectedChart, release, nil, args...)
 			require.NoError(t, err)
-			if tc.external || (tc.global && tc.expected == "") {
+			if tc.external {
 				// No manifest is produced, so any Secret read would be a
 				// template lookup, not Helm's resource ownership check.
 				for _, path := range requests() {
 					assert.NotContains(t, path, "/secrets/")
 				}
-			} else if !tc.global {
-				require.Contains(t, requests(), secretPath, "Legacy lookup must follow the declaration's name and namespace")
+			} else {
+				require.Contains(t, requests(), secretPath, "Lookup must follow the declaration's name and namespace")
 			}
 			resources := helmtestutil.NewKubernetesResources(t, output)
 			if tc.expected == "" {

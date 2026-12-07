@@ -19,9 +19,7 @@ global:
   # global.imagePullSecrets -- List of image pull secret names to be used by all images across all charts.
   # @section -- Public
   imagePullSecrets: []
-  # global.imageRegistry -- Image registry to be used by all images across all charts.
-  # When using global.suseObservability (global mode), set this to "registry.rancher.com" to match
-  # the default behavior of the suse-observability-values chart.
+  # global.imageRegistry -- Image registry to be used by all images across all charts. Set it to "registry.rancher.com" for SUSE Observability images.
   # @section -- Public
   imageRegistry:
   # global.storageClass -- StorageClass for all PVCs created by the chart. Can be overridden per PVC.
@@ -53,16 +51,11 @@ global:
       repository: stackstate/wait
       # global.wait.image.tag -- Container image tag for wait containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "1.0.12-so25"
+      tag: "1.0.12-so27"
       # global.wait.image.pullPolicy -- Image pull policy for wait containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
       pullPolicy: IfNotPresent
-  # Simplified configuration section that allows users to specify high-level settings.
-  # When any values in this section are configured (license, baseUrl, sizing.profile, etc.), the chart will
-  # automatically use this configuration instead of the legacy stackstate.* values.
-  # This provides a single-chart installation experience without needing the separate suse-observability-values chart.
-  # NOTE: This section works in conjunction with existing global settings (imageRegistry, receiverApiKey, imagePullSecrets).
-  # IMPORTANT: When using this section, also set global.imageRegistry to "registry.rancher.com" for SUSE Observability images.
+  # High-level installation settings. sizing.profile is required; these values take precedence over the legacy stackstate.* values.
   suseObservability:
     # global.suseObservability.license -- SUSE Observability license key (required when using global.suseObservability).
     # @section -- Public
@@ -85,7 +78,7 @@ global:
       # @section -- Public
       password: ""
     sizing:
-      # global.suseObservability.sizing.profile -- Sizing profile name. Must match one of the available profiles: 10-nonha, 20-nonha, 50-nonha, 100-nonha, 150-ha, 250-ha, 500-ha, 4000-ha, trial. The chart will automatically apply resource limits, replica counts, and affinity configurations based on the selected profile. These act as intelligent defaults that can be overridden by component-specific values.
+      # global.suseObservability.sizing.profile -- (string) Required. Sizing profile name. Must match one of the available profiles: 10-nonha, 20-nonha, 50-nonha, 100-nonha, 150-ha, 250-ha, 500-ha, 4000-ha, trial. The chart will automatically apply resource limits, replica counts, and affinity configurations based on the selected profile. These act as intelligent defaults that can be overridden by component-specific values.
       # @section -- Public
       profile: ""
     # global.suseObservability.applicationDomains -- Enabled application domains. Default is ["Observability"]. Only "Observability" is currently supported.
@@ -528,7 +521,7 @@ stackstate:
         # When changing this value make sure to also update hbase.stackgraph.version to the matching StackGraph version
         # stackstate.components.all.image.tag -- The default tag used for all stateless components of StackState; individual service `tag`s can be overridden (see below).
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "7.0.0-snapshot.20261127093757-master-532a4ae"
+        tag: "7.0.0-snapshot.20261204055913-master-6cdd363"
       # stackstate.components.all.podAnnotations -- Extra annotations
       # @section -- Public
       podAnnotations: {}
@@ -1195,7 +1188,7 @@ stackstate:
         repository: stackstate/suse-observability-mcp
         # stackstate.components.mcp.image.tag -- Tag used for the `mcp` component Docker image; this will override `stackstate.components.all.image.tag` on a per-service basis.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "20261126032702-f2dbdace"
+        tag: "20261204032839-0b0b4902"
       # stackstate.components.mcp.replicaCount -- Number of `mcp` replicas.
       # @section -- Public
       replicaCount: 1
@@ -1249,7 +1242,7 @@ stackstate:
         repository: stackstate/suse-observability-borg
         # stackstate.components.aiAssistant.image.tag -- Tag used for the `ai-assistant` component Docker image; this will override `stackstate.components.all.image.tag` on a per-service basis.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "20261123034211-0612c638"
+        tag: "20261204034118-94586084"
       serviceAccount:
         # stackstate.components.aiAssistant.serviceAccount.annotations -- Annotations for the ai-assistant `ServiceAccount`. Useful for e.g. AWS IAM Role binding via IRSA: `eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/my-ai-assistant-role`.
         # @section -- Public
@@ -1470,9 +1463,9 @@ stackstate:
       # @section -- Public
       retention: 7
       split:
-        # stackstate.components.receiver.split.enabled -- Split the receiver into functional units for logs, intake and agent
+        # stackstate.components.receiver.split.enabled -- (bool) Split the receiver into functional units for logs, intake and agent. Null follows the sizing profile: split on HA profiles, single receiver on non-HA profiles.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        enabled: false
+        enabled: null
         base:
           extraEnv:
             # stackstate.components.receiver.split.base.extraEnv.open -- Extra open environment variables to inject into pods. Will merge with stackstate.components.receiver.extraEnv.open
@@ -1593,7 +1586,7 @@ stackstate:
         repository: stackstate/envoy
         # stackstate.components.router.image.tag -- Tag used for the `router` component Docker image; this will override `stackstate.components.all.image.tag` on a per-service basis.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.39.6-so7"
+        tag: "1.39.6-so9"
       # stackstate.components.router.podAnnotations -- Extra annotations
       # @section -- Public
       podAnnotations: {}
@@ -1648,7 +1641,7 @@ stackstate:
           repository: stackstate/container-tools
           # stackstate.components.router.mode.image.tag -- Container image tag for router mode containers.
           # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-          tag: "1.8.6-so60"
+          tag: "1.8.6-so65"
           # stackstate.components.router.mode.image.pullPolicy -- Image pull policy for router mode containers.
           # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
           pullPolicy:
@@ -1891,9 +1884,9 @@ stackstate:
       additionalLogging: ""
       # Whether to use PersistentVolume to store temporary files (/tmp) instead of pod ephemeral storage, empty - use pod ephemeral storage.
       tmpToPVC:
-        # stackstate.components.sync.tmpToPVC.volumeSize -- (string) The size of the PersistentVolume for "/tmp" directory.
+        # stackstate.components.sync.tmpToPVC.volumeSize -- (string) The size of the PersistentVolume for "/tmp" directory. Empty follows the sizing profile.
         # @section -- Public
-        volumeSize: 2Gi
+        volumeSize: ""
         # stackstate.components.sync.tmpToPVC.storageClass -- (string) Storage class name of PersistentVolume used by /tmp directory. It stores temporary files/caches, so it should be the fastest possible.
         # @section -- Public
         storageClass: null
@@ -2046,7 +2039,7 @@ stackstate:
         repository: stackstate/clickhouse
         # stackstate.components.clickhouseCleanup.image.tag -- Container image tag for 'clickhouseCleanup' containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "26.8.40.7-so1"
+        tag: "26.8.48.11-so1"
         # stackstate.components.clickhouseCleanup.image.pullPolicy -- Image pull policy `clickhouseCleanup` containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -2109,7 +2102,7 @@ stackstate:
         repository: stackstate/kafka
         # stackstate.components.kafkaTopicCreate.image.tag -- Container image tag for kafka-topic-create containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "3.9.2-so42"
+        tag: "3.9.2-so43"
         # stackstate.components.kafkaTopicCreate.image.pullPolicy -- Image pull policy for kafka-topic-create containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -2159,7 +2152,7 @@ stackstate:
         repository: stackstate/nginx-prometheus-exporter
         # stackstate.components.nginxPrometheusExporter.image.tag -- Container image tag for nginx-prometheus-exporter containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.5.3-so11"
+        tag: "1.5.3-so13"
         # stackstate.components.nginxPrometheusExporter.image.pullPolicy -- Image pull policy for nginx-prometheus-exporter containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -2173,7 +2166,7 @@ stackstate:
         repository: stackstate/container-tools
         # stackstate.components.containerTools.image.tag -- Container image tag for container-tools containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.8.6-so60"
+        tag: "1.8.6-so65"
         # stackstate.components.containerTools.image.pullPolicy -- Image pull policy for container-tools containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -2198,7 +2191,7 @@ stackstate:
         repository: stackstate/vmagent
         # stackstate.components.vmagent.image.tag -- Tag of the `vmagent` Docker image. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.155.0-so4"
+        tag: "1.155.0-so7"
       # stackstate.components.vmagent.poddisruptionbudget -- PodDisruptionBudget settings for `vmagent` pods.
       # @section -- Public
       poddisruptionbudget:
@@ -2289,7 +2282,7 @@ stackstate:
         repository: stackstate/workload-observer
         # stackstate.components.workloadObserver.image.tag -- Tag used for the `workloadObserver` component Docker image..
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "9842f89d-1127-release"
+        tag: "313d0e3c-1136-release"
       # stackstate.components.workloadObserver.podAnnotations -- Extra annotations
       # @section -- Public
       podAnnotations: {}
@@ -2477,9 +2470,9 @@ stackstate:
     # @section -- Public
     role-k8s-authz: true
     server:
-      # stackstate.features.server.split -- (boolean) Run a single service server or split in multiple sub services as api, state ....
-      # @section -- Public
-      split: true
+      # stackstate.features.server.split -- (boolean) Run a single service server or split in multiple sub services as api, state .... Null follows the sizing profile: split on HA profiles, single server on non-HA profiles.
+      # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+      split: null
     storeTransactionLogsToPVC:
       # stackstate.features.storeTransactionLogsToPVC.enabled -- (boolean) Whether the transaction logs for some services, API, Checks, HealthSync,State and Sync have to be stored to PVCs instead of pod ephemeral storage.
       # @section -- Public
@@ -2544,7 +2537,7 @@ stackstate:
         # Repository of the `stackpacks` Docker image.
         repository: stackstate/stackpacks
         # Version used for the `stackpacks` Docker image, the tag is build from the version and the stackstate edition + deployment mode
-        version: "20261105145246-master-4ef2487"
+        version: "20261124123551-master-1ec18d5"
         # Use the stackpacks from another deployment mode than StackState is running in
         deploymentModeOverride: ""
         # name for the init container
@@ -2566,7 +2559,7 @@ stackstate:
         # Repository of the `stackpacks` Docker image.
         repository: stackstate/suse-stackpacks
         # Tag used for the `stackpacks` Docker image
-        tag: "platform-20261120135422-main-f1d430b"
+        tag: "platform-20261130090721-main-8856bdc"
         # Editions that include the stackpacks
         editions: ["Prime"]
     # stackstate.stackpacks.extraImages -- Additional stackpack Docker images to mount after the built-in stackpack images.
@@ -2594,7 +2587,7 @@ elasticsearch:
   maxUnavailable: 1
   # elasticsearch.imageTag -- Elasticsearch image tag. Updated by updatecli.
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-  imageTag: "8.19.26-so1"
+  imageTag: "8.19.26-so4"
   # elasticsearch.esJavaOpts -- JVM options of the Elasticsearch nodes, mainly the heap (`-Xmx`/`-Xms`). When unset, the sizing profile sets `-Xmx1500m -Xms1500m` on `trial`, `10-nonha` and `20-nonha` and `-Xmx3g -Xms3g` otherwise, each with `-Des.allow_insecure_settings=true`. A value replaces these options entirely: keep `-Des.allow_insecure_settings=true`, which backups need, and raise the `elasticsearch.resources` memory with the heap.
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
   esJavaOpts: null
@@ -2625,7 +2618,7 @@ elasticsearch:
     image:
       # elasticsearch.prometheus-elasticsearch-exporter.image.tag -- Elasticsearch Prometheus exporter image tag. Updated by updatecli.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "1.11.0-so6"
+      tag: "1.11.0-so8"
     # elasticsearch.prometheus-elasticsearch-exporter.resources -- Resource allocation for the Elasticsearch Prometheus exporter.
     # @section -- Public
     resources: {}
@@ -2653,6 +2646,10 @@ elasticsearch:
     # @section -- Public
     enabled: true
 hbase:
+  deployment:
+    # hbase.deployment.mode -- (Distributed, Mono) Run StackGraph as a single `stackgraph` StatefulSet (Mono) or as HBase and HDFS components (Distributed). Empty follows the sizing profile: Mono on non-HA profiles, Distributed on HA profiles.
+    # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+    mode: ""
   hbase:
     master:
       # hbase.hbase.master.podAnnotations -- Extra annotations on the HBase master pods. Override `hbase.all.podAnnotations`.
@@ -2880,7 +2877,7 @@ kafka:
     # When changing this version, be sure to change the pod annotation stackstate.com/kafkaup-operator.kafka_version aswell, in order
     # for the kafkaup operator to upgrade the inter broker protocol version
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "3.9.2-so42"
+    tag: "3.9.2-so43"
   metrics:
     jmx:
       image:
@@ -2892,7 +2889,7 @@ kafka:
         repository: stackstate/jmx-exporter
         # kafka.metrics.jmx.image.tag -- Kafka JMX exporter image tag
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "0.20.0-so30"
+        tag: "0.20.0-so31"
       # kafka.metrics.jmx.resources -- Resource allocation for the Kafka JMX exporter container.
       # @section -- Public
       resources:
@@ -3110,7 +3107,7 @@ zookeeper:
     repository: stackstate/zookeeper
     # zookeeper.image.tag -- ZooKeeper image tag
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "3.9.7-so7"
+    tag: "3.9.7-so8"
   # zookeeper.resources -- Resource allocation for ZooKeeper pods. Fields left unset are taken from the sizing profile.
   # @section -- Public
   resources: {}
@@ -3154,7 +3151,7 @@ anomaly-detection:
   image:
     # anomaly-detection.image.tag -- the chart image tag, e.g. 4.1.3-latest
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "5.2.0-snapshot.247.rebuild.98"
+    tag: "5.2.0-snapshot.247.rebuild.99"
     # anomaly-detection.image.registry -- Base container image registry for all containers, except for the wait container
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     registry: quay.io
@@ -3192,7 +3189,7 @@ victoria-metrics-0:
     image:
       # victoria-metrics-0.server.image.tag -- Victoria Metrics server image tag. Updated by updatecli.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "1.155.0-so4"
+      tag: "1.155.0-so6"
     # victoria-metrics-0.server.fullnameOverride -- Full name override
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     fullnameOverride: suse-observability-victoria-metrics-0
@@ -3229,7 +3226,7 @@ victoria-metrics-0:
       image:
         # victoria-metrics-0.backup.setupCron.image.tag -- Container-tools image for cron setup. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.8.6-so60"
+        tag: "1.8.6-so65"
       # victoria-metrics-0.backup.setupCron.resources -- Resources of the container that sets up the backup cron schedule.
       # @section -- Public
       resources:
@@ -3243,7 +3240,7 @@ victoria-metrics-0:
       image:
         # victoria-metrics-0.backup.vmbackup.image.tag -- VM backup image tag. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.155.0-so13"
+        tag: "1.155.0-so15"
       # victoria-metrics-0.backup.vmbackup.resources -- Resources of the Victoria Metrics backup container.
       # @section -- Public
       resources:
@@ -3289,7 +3286,7 @@ victoria-metrics-1:
     image:
       # victoria-metrics-1.server.image.tag -- Victoria Metrics server image tag. Updated by updatecli.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "1.155.0-so4"
+      tag: "1.155.0-so6"
     # victoria-metrics-1.server.fullnameOverride -- Full name override
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     fullnameOverride: suse-observability-victoria-metrics-1
@@ -3326,7 +3323,7 @@ victoria-metrics-1:
       image:
         # victoria-metrics-1.backup.setupCron.image.tag -- Container-tools image for cron setup. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.8.6-so60"
+        tag: "1.8.6-so65"
       # victoria-metrics-1.backup.setupCron.resources -- Resources of the container that sets up the backup cron schedule.
       # @section -- Public
       resources:
@@ -3340,7 +3337,7 @@ victoria-metrics-1:
       image:
         # victoria-metrics-1.backup.vmbackup.image.tag -- VM backup image tag. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.155.0-so13"
+        tag: "1.155.0-so15"
       # victoria-metrics-1.backup.vmbackup.resources -- Resources of the Victoria Metrics backup container.
       # @section -- Public
       resources:
@@ -3380,7 +3377,7 @@ victoria-metrics:
       repository: stackstate/vmrestore
       # victoria-metrics.restore.image.tag -- Container image tag for 'vmrestore' containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "1.155.0-so5"
+      tag: "1.155.0-so7"
       # victoria-metrics.restore.image.pullPolicy -- Image pull policy for `vmrestore` containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
       pullPolicy: IfNotPresent
@@ -3422,7 +3419,7 @@ clickhouse:
     repository: stackstate/clickhouse
     # clickhouse.image.tag -- Container image tag for 'clickhouse' containers.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "26.8.40.7-so1"
+    tag: "26.8.48.11-so1"
   # clickhouse.replicaCount -- Number of ClickHouse replicas per shard to deploy. When using global.suseObservability.sizing.profile, this value is determined by the sizing profile (1 for most profiles, 3 for 4000-ha).
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
   replicaCount: null
@@ -3449,7 +3446,7 @@ clickhouse:
       repository: stackstate/clickhouse-backup
       # clickhouse.backup.image.tag -- Container image tag for 'clickhouse' backup containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "2.7.2-so44"
+      tag: "2.7.2-so46"
     # clickhouse.backup.bucketName -- Name of the storage bucket where ClickHouse backups are stored.
     # @section -- Public
     bucketName: "sts-clickhouse-backup"
@@ -3576,7 +3573,7 @@ kubernetes-rbac-agent:
         repository: stackstate/kubernetes-rbac-agent
         # kubernetes-rbac-agent.containers.rbacAgent.image.tag -- The tag for the docker image
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "16a67d18-1138-release"
+        tag: "b6e52129-1150-release"
       resources:
         requests:
           # kubernetes-rbac-agent.containers.rbacAgent.resources.requests.memory -- Memory resource requests.

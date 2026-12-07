@@ -37,5 +37,5 @@ func TestUrlValidationEmptyUrl(t *testing.T) {
 
 	// Test that empty/missing baseUrl fails validation with required error
 	err := helmtestutil.RenderHelmTemplateError(t, "suse-observability", "values/url_invalid_empty.yaml")
-	require.Contains(t, err.Error(), "Please provide your SUSE Observability base URL")
+	require.Contains(t, err.Error(), "global.suseObservability.baseUrl is required")
 }

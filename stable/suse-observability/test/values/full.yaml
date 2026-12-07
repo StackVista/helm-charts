@@ -1,4 +1,10 @@
 global:
+  suseObservability:
+    sizing:
+      profile: "150-ha"
+    license: "api01"
+    baseUrl: "http://localhost"
+    adminPassword: "098f6bcd4621d373cade4e832627b4f6"
   receiverApiKey: "test-key"
   imagePullUsername: "test"
   imagePullPassword: "secret"
@@ -20,6 +26,11 @@ backup:
 
 stackstate:
   components:
+    replicationChecker:
+      enabled: false
+    receiver:
+      split:
+        enabled: false
     all:
       metricStore:
         remoteWriteEndpoint: "test-$vmInstance:8148"
@@ -29,16 +40,11 @@ stackstate:
         trustStorePassword: "secretTrustStorePassword"
     trace2es:
       enabled: true
-  authentication:
-    adminPassword: 098f6bcd4621d373cade4e832627b4f6
   admin:
     authentication:
       password: 5a4961367d65d570e20d2d69156581b4
-  baseUrl: "http://localhost"
   allowedOrigins:
     - https://rancher.localhost
-  license:
-    key: "api01"
 anomaly-detection:
   enabled: false
 victoria-metrics-1:

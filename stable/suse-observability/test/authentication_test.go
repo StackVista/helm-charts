@@ -456,7 +456,7 @@ const expectedFallbackAuthConfig = `stackstate.api.authentication.authServer.sta
 }`
 
 var expectedFallbackAuthSecret = map[string]string{
-	"default_password": "098f6bcd4621d373cade4e832627b4f6",
+	"default_password": "$plain$098f6bcd4621d373cade4e832627b4f6",
 }
 
 const expectedFallbackEnabled = `stackstate.api.authentication.authServer.authServerType = [stackstateAuthServer, k8sServiceAccountAuthServer]`
@@ -483,7 +483,7 @@ func TestAuthenticationFallbackInvalid(t *testing.T) {
 	t.Parallel()
 
 	err := helmtestutil.RenderHelmTemplateError(t, "suse-observability", "values/fallback_authentication_no_password.yaml")
-	require.Contains(t, err.Error(), "Admin password is required")
+	require.Contains(t, err.Error(), "global.suseObservability.adminPassword or global.suseObservability.adminPasswordBcrypt is required")
 }
 
 const expectedRolesAuthConfig = `stackstate.authorization.adminGroups = ${stackstate.authorization.adminGroups} ["extra-admin","stackstate-aad"]

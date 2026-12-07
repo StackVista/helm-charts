@@ -22,9 +22,9 @@ commonLabels:
   app.kubernetes.io/part-of: suse-observability
 # version -- Version of hbase to use
 version: "2.5"
-# stackstate.deployment.mode -- (Distributed, Mono) Run a single stackgraph service or split in multiple sub services as hbase-master, hbase-rs ....
 deployment:
-  mode: "Distributed"
+  # deployment.mode -- (Distributed, Mono) Run a single stackgraph service or split in multiple sub services as hbase-master, hbase-rs .... When empty, the sizing profile decides.
+  mode: ""
 all:
   # all.podAnnotations -- Extra annotations for all HBase pods, including the integrity CronJob. Component annotations take precedence; metrics annotations can be overridden.
   podAnnotations: {}
