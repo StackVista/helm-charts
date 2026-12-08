@@ -452,6 +452,21 @@ true
 {{- end }}
 {{- end -}}
 
+{{/*
+The node collector replaces the node agent's core agent container; the process agent keeps running.
+*/}}
+{{- define "stackstate-k8s-agent.nodeAgent.coreAgent.enabled" -}}
+{{- if and .Values.nodeAgent.enabled (not (include "stackstate-k8s-agent.nodeCollector.enabled" .)) }}
+true
+{{- end }}
+{{- end -}}
+
+{{- define "stackstate-k8s-agent.nodeAgent.daemonSet.enabled" -}}
+{{- if or (include "stackstate-k8s-agent.nodeAgent.coreAgent.enabled" .) (and .Values.nodeAgent.enabled .Values.nodeAgent.containers.processAgent.enabled) }}
+true
+{{- end }}
+{{- end -}}
+
 {{- define "stackstate-k8s-agent.nodeCollector.memoryMiB" -}}
 {{- include "stackstate-k8s-agent.memoryMiB" (dict "quantity" (dig "limits" "memory" "" .Values.otel.nodeCollector.resources) "field" "otel.nodeCollector.resources.limits.memory" "purpose" "OTel node collector" "min" 3) -}}
 {{- end -}}

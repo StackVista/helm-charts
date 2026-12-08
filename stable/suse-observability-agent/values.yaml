@@ -948,7 +948,7 @@ otel:
   ################################
 
   nodeCollector:
-    # otel.nodeCollector.enabled -- Enable the native node collector. Requires otel.enabled=true. Defaults to false so the old node agent and the native pipeline cannot both store metrics by accident.
+    # otel.nodeCollector.enabled -- Enable the native node collector. Requires otel.enabled=true. Replaces the node agent's core agent container, so its kubelet, container and system checks stop; the process agent keeps running.
     enabled: false
 
     # otel.nodeCollector.skipSslValidation -- If true, ignores the server certificate being signed by an unknown authority when sending OTLP to the platform.

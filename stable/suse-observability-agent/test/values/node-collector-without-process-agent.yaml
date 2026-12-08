@@ -1,0 +1,4 @@
+nodeAgent:
+  containers:
+    processAgent:
+      enabled: false

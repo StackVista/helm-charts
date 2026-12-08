@@ -1,5 +1,7 @@
-{{- if .Values.nodeAgent.enabled }}
+{{- if include "stackstate-k8s-agent.nodeAgent.daemonSet.enabled" . }}
+{{- if include "stackstate-k8s-agent.nodeAgent.coreAgent.enabled" . }}
 {{- include "stackstate-k8s-agent.nodeAgent.validate" . }}
+{{- end }}
 ---
 apiVersion: apps/v1
 kind: DaemonSet
@@ -43,7 +45,9 @@ spec:
     spec:
       {{- include "stackstate-k8s-agent.image.pullSecrets" (dict "images" (list .Values.nodeAgent.containers.agent.image .Values.all.image) "context" $) | nindent 6 }}
       containers:
+        {{- if include "stackstate-k8s-agent.nodeAgent.coreAgent.enabled" . }}
         {{- include "container-agent" . | nindent 6 }}
+        {{- end }}
         {{- if .Values.nodeAgent.containers.processAgent.enabled }}
           {{- include "container-process-agent" . | nindent 6 }}
         {{- end }}
@@ -68,12 +72,14 @@ spec:
         {{- toYaml . | nindent 8 }}
     {{- end }}
       volumes:
+      {{- if include "stackstate-k8s-agent.nodeAgent.coreAgent.enabled" . }}
       - hostPath:
           path: /var/lib/kubelet
         name: kubelet
       - hostPath:
           path: /var/lib/nfs
         name: nfs
+      {{- end }}
       - hostPath:
           path: /sys/kernel/debug
         name: sys-kernel-debug

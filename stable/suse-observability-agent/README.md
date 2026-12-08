@@ -718,7 +718,7 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | otel.nodeCollector.collectionInterval | string | `"30s"` | Interval for kubeletstats and hostmetrics collection. |
 | otel.nodeCollector.debug.enabled | bool | `false` | Enable the debug exporter. Leave disabled in production. |
 | otel.nodeCollector.debug.verbosity | string | `"basic"` | Debug exporter verbosity: basic, normal, or detailed. |
-| otel.nodeCollector.enabled | bool | `false` | Enable the native node collector. Requires otel.enabled=true. Defaults to false so the old node agent and the native pipeline cannot both store metrics by accident. |
+| otel.nodeCollector.enabled | bool | `false` | Enable the native node collector. Requires otel.enabled=true. Replaces the node agent's core agent container, so its kubelet, container and system checks stop; the process agent keeps running. |
 | otel.nodeCollector.hostAccess.runAsRoot | bool | `false` | Run the collector as root. The shipped scrapers work as the image's non-root user; this is only needed for the optional per-process scraper. |
 | otel.nodeCollector.hostRootPath | string | `"/hostfs"` | Mount path of the host root filesystem for hostmetrics. |
 | otel.nodeCollector.image.pullPolicy | string | `"IfNotPresent"` | Container image pull policy. |
