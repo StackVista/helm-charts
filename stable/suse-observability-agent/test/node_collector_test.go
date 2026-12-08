@@ -350,8 +350,13 @@ func TestNodeCollectorScrapeOnlyLabelsRemoved(t *testing.T) {
 	assert.Contains(t, relabelRules(scrapes["prometheus/probes"]), map[string]any{"regex": "pod_uid", "action": "labeldrop"})
 
 	statements := config.Processors["transform/agent-v2-labels"].(map[string]any)["metric_statements"].([]any)[0].(map[string]any)["statements"].([]any)
-	for _, attribute := range []string{"server.address", "server.port", "url.scheme"} {
-		assert.Contains(t, statements, `delete_key(attributes, "`+attribute+`")`)
+	keep := statements[len(statements)-1].(string)
+	require.True(t, strings.HasPrefix(keep, "keep_keys(attributes, ["), "the resource allowlist must be the last resource statement")
+	for _, attribute := range []string{"server.address", "server.port", "url.scheme", "service.name", "service.instance.id", "container.id", "k8s.pod.start_time", "k8s.container.restart_count"} {
+		assert.NotContains(t, keep, `"`+attribute+`"`)
+	}
+	for _, attribute := range []string{"cluster_name", "sts_host", "namespace", "pod_name", "container", "container_id", "k8s.cluster.name", "k8s.namespace.name", "k8s.pod.name", "k8s.pod.uid", "k8s.container.name"} {
+		assert.Contains(t, keep, `"`+attribute+`"`)
 	}
 }
 
