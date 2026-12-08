@@ -447,6 +447,17 @@ func contractAllowlist(t *testing.T, config nodeCollectorConfig) *regexp.Regexp 
 	return regexp.MustCompile(match[1])
 }
 
+func datapointDrops(config nodeCollectorConfig) []any {
+	return config.Processors["filter/contract"].(map[string]any)["metrics"].(map[string]any)["datapoint"].([]any)
+}
+
+// Agent V2 reads memory.max from the cgroup and sends no limit when it is unset; cAdvisor reports that as 0.
+func TestNodeCollectorNoMemoryLimitWithoutLimit(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	assert.Contains(t, datapointDrops(config), `metric.name == "container.memory.limit" and value_double == 0.0`)
+	assert.NotContains(t, fmt.Sprint(datapointDrops(config)), "kubernetes.memory.limits")
+}
+
 // metric.type is an enum in OTTL; comparing it with a string never matches.
 func TestNodeCollectorSumsConvertedToGauges(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))

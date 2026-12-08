@@ -656,6 +656,9 @@ data:
         metrics:
           metric:
             - 'not IsMatch(metric.name, "^({{ join "|" $contractPattern }})$")'
+          # cAdvisor reports an unlimited container as 0; Agent V2 sends no limit for it.
+          datapoint:
+            - 'metric.name == "container.memory.limit" and value_double == 0.0'
       transform/self-metrics:
         error_mode: ignore
         metric_statements:
