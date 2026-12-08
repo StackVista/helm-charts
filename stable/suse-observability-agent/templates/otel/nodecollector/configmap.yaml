@@ -433,8 +433,14 @@ data:
       transform/scrape-pod:
         error_mode: ignore
         metric_statements:
+          # Agent V2 reports a Pod's network per container when the Pod has one container and per Pod otherwise, so container.net.* get resources of their own for k8sattributes to resolve.
+          - context: metric
+            statements:
+              - copy_metric(name="container.net.rcvd") where metric.name == "container_network_receive_bytes_total"
+              - copy_metric(name="container.net.sent") where metric.name == "container_network_transmit_bytes_total"
           - context: datapoint
             statements:
+              - set(attributes["sts.container_net"], true) where metric.name == "container.net.rcvd" or metric.name == "container.net.sent" or metric.name == "container_network_receive_packets_total" or metric.name == "container_network_transmit_packets_total"
               - set(attributes["k8s.namespace.name"], attributes["namespace"]) where attributes["pod"] != nil and attributes["namespace"] != nil
               - set(attributes["k8s.pod.name"], attributes["pod"]) where attributes["pod"] != nil and attributes["namespace"] != nil
               - set(attributes["k8s.container.name"], attributes["container"]) where attributes["k8s.pod.name"] != nil and attributes["container"] != nil and attributes["container"] != ""
@@ -446,6 +452,7 @@ data:
           - k8s.namespace.name
           - k8s.pod.name
           - k8s.container.name
+          - sts.container_net
       transform/pod-level:
         error_mode: ignore
         metric_statements:
@@ -453,7 +460,7 @@ data:
           # the shape layer can drop it again, as Agent V2 reports pod metrics without container tags.
           - context: resource
             statements:
-              - set(attributes["sts.pod_level"], true) where (attributes["k8s.pod.uid"] != nil or attributes["k8s.pod.name"] != nil) and attributes["k8s.container.name"] == nil
+              - set(attributes["sts.pod_level"], true) where (attributes["k8s.pod.uid"] != nil or attributes["k8s.pod.name"] != nil) and attributes["k8s.container.name"] == nil and attributes["sts.container_net"] == nil
       k8sattributes:
         auth_type: serviceAccount
         passthrough: false
@@ -533,8 +540,6 @@ data:
               - set(metric.name, "container.io.write.operations") where metric.name == "container_fs_writes_total"
               - set(metric.name, "kubernetes.network.rx_dropped") where metric.name == "container_network_receive_packets_dropped_total"
               - set(metric.name, "kubernetes.network.tx_dropped") where metric.name == "container_network_transmit_packets_dropped_total"
-              - copy_metric(name="container.net.rcvd") where metric.name == "container_network_receive_bytes_total"
-              - copy_metric(name="container.net.sent") where metric.name == "container_network_transmit_bytes_total"
               - set(metric.name, "kubernetes.network.rx_bytes") where metric.name == "container_network_receive_bytes_total"
               - set(metric.name, "kubernetes.network.tx_bytes") where metric.name == "container_network_transmit_bytes_total"
               - set(metric.name, "kubernetes.network.rx_errors") where metric.name == "container_network_receive_errors_total"
@@ -593,6 +598,8 @@ data:
             - container_network_transmit_errors_total
             - container_network_receive_packets_total
             - container_network_transmit_packets_total
+            - container.net.rcvd
+            - container.net.sent
             - container_oom_events_total
             - container.memory.page_faults
             - container.memory.major_page_faults
@@ -621,6 +628,8 @@ data:
           - container_network_transmit_errors_total
           - container_network_receive_packets_total
           - container_network_transmit_packets_total
+          - container.net.rcvd
+          - container.net.sent
           - container_oom_events_total
       transform/agent-v2-labels:
         error_mode: ignore

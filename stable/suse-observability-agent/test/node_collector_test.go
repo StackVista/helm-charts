@@ -430,8 +430,10 @@ func TestNodeCollectorPageFaultsUptimeAndNetwork(t *testing.T) {
 		assert.Contains(t, rates, source)
 		assert.Contains(t, statements, `set(metric.name, "`+name+`") where metric.name == "`+source+`"`)
 	}
-	assert.Contains(t, statements, `copy_metric(name="container.net.rcvd") where metric.name == "container_network_receive_bytes_total"`)
-	assert.Contains(t, statements, `copy_metric(name="container.net.sent") where metric.name == "container_network_transmit_bytes_total"`)
+	for _, metric := range []string{"container.net.rcvd", "container.net.sent"} {
+		assert.Contains(t, deltas, metric)
+		assert.Contains(t, rates, metric)
+	}
 
 	kept := contractAllowlist(t, config)
 	for _, name := range []string{"container.memory.page_faults", "container.memory.major_page_faults", "container.uptime", "container.net.rcvd", "container.net.rcvd.packets", "container.net.sent", "container.net.sent.packets", "kubernetes.network.rx_bytes", "kubernetes.network.tx_bytes", "kubernetes.network.rx_errors", "kubernetes.network.tx_errors"} {
@@ -548,6 +550,28 @@ func TestNodeCollectorNoNetworkForHostNetworkPods(t *testing.T) {
 	}
 }
 
+// Agent V2's container check reports a Pod's network with the container's tags when the Pod has one container, and
+// with the Pod's tags otherwise; its kubelet check reports kubernetes.network.* per Pod.
+func TestNodeCollectorContainerNetworkPerContainer(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	statements := transformStatements(config, "transform/scrape-pod")
+	marker := `set(attributes["sts.container_net"], true) where metric.name == "container.net.rcvd" or metric.name == "container.net.sent" or metric.name == "container_network_receive_packets_total" or metric.name == "container_network_transmit_packets_total"`
+	for _, statement := range []string{
+		`copy_metric(name="container.net.rcvd") where metric.name == "container_network_receive_bytes_total"`,
+		`copy_metric(name="container.net.sent") where metric.name == "container_network_transmit_bytes_total"`,
+	} {
+		assert.Less(t, indexOf(statements, any(statement)), indexOf(statements, any(marker)))
+		assert.GreaterOrEqual(t, indexOf(statements, any(statement)), 0)
+	}
+	assert.NotContains(t, fmt.Sprint(transformStatements(config, "transform/resource-compat")), `copy_metric(name="container.net.`)
+	assert.Contains(t, config.Processors["groupbyattrs/pod"].(map[string]any)["keys"], "sts.container_net")
+	for _, statement := range transformStatements(config, "transform/agent-v2-labels") {
+		if strings.HasPrefix(statement.(string), "keep_keys(") {
+			assert.NotContains(t, statement, `"sts.container_net"`)
+		}
+	}
+}
+
 // metric.type is an enum in OTTL; comparing it with a string never matches.
 func TestNodeCollectorSumsConvertedToGauges(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
@@ -575,7 +599,7 @@ func TestNodeCollectorPodLevelResourcesWithoutContainer(t *testing.T) {
 	processors := config.Service.Pipelines["metrics/native"].Processors
 	assert.Less(t, indexOf(processors, "transform/pod-level"), indexOf(processors, "k8sattributes"))
 	assert.Contains(t, transformStatements(config, "transform/pod-level"),
-		`set(attributes["sts.pod_level"], true) where (attributes["k8s.pod.uid"] != nil or attributes["k8s.pod.name"] != nil) and attributes["k8s.container.name"] == nil`)
+		`set(attributes["sts.pod_level"], true) where (attributes["k8s.pod.uid"] != nil or attributes["k8s.pod.name"] != nil) and attributes["k8s.container.name"] == nil and attributes["sts.container_net"] == nil`)
 	statements := transformStatements(config, "transform/agent-v2-labels")
 	for _, attribute := range []string{"k8s.container.name", "container.id", "container.image.name", "container.image.tag", "container.image.repo_digests"} {
 		assert.Contains(t, statements, `delete_key(attributes, "`+attribute+`") where attributes["sts.pod_level"] == true`)
@@ -607,7 +631,7 @@ func TestNodeCollectorScrapedSeriesEnrichedPerPod(t *testing.T) {
 
 	groupByAttrs, ok := config.Processors["groupbyattrs/pod"].(map[string]any)
 	require.True(t, ok)
-	assert.Equal(t, []any{"k8s.namespace.name", "k8s.pod.name", "k8s.container.name"}, groupByAttrs["keys"])
+	assert.Equal(t, []any{"k8s.namespace.name", "k8s.pod.name", "k8s.container.name", "sts.container_net"}, groupByAttrs["keys"])
 
 	k8sAttributes := config.Processors["k8sattributes"].(map[string]any)
 	assert.Contains(t, k8sAttributes["pod_association"], map[string]any{"sources": []any{
