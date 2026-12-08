@@ -1,12 +1,16 @@
 {{- if include "stackstate-k8s-agent.nodeCollector.enabled" . }}
 {{- /* Agent V2 metric names from the node agent metrics contract; everything else is dropped. */}}
 {{- $contractMetrics := list
+  "container.cpu.elapsed.periods"
+  "container.cpu.throttled"
+  "container.cpu.throttled.periods"
   "container.cpu.usage"
   "container.io.read"
   "container.io.read.operations"
   "container.io.write"
   "container.io.write.operations"
   "container.memory.cache"
+  "container.memory.kernel"
   "container.memory.limit"
   "container.memory.major_page_faults"
   "container.memory.oom_events"
@@ -19,6 +23,7 @@
   "container.net.rcvd.packets"
   "container.net.sent"
   "container.net.sent.packets"
+  "container.pid.thread_count"
   "container.uptime"
   "kubernetes.cpu.cfs.periods"
   "kubernetes.cpu.cfs.throttled.periods"
@@ -143,11 +148,11 @@ data:
               metric_relabel_configs:
                 # Only the cAdvisor series the chart maps; dropping id below would otherwise merge unmapped node-level series.
                 - source_labels: [__name__]
-                  regex: container_cpu_cfs_periods_total|container_cpu_cfs_throttled_periods_total|container_cpu_cfs_throttled_seconds_total|container_cpu_system_seconds_total|container_cpu_user_seconds_total|container_fs_reads_bytes_total|container_fs_reads_total|container_fs_writes_bytes_total|container_fs_writes_total|container_memory_cache|container_memory_swap|container_network_receive_bytes_total|container_network_receive_errors_total|container_network_receive_packets_dropped_total|container_network_receive_packets_total|container_network_transmit_bytes_total|container_network_transmit_errors_total|container_network_transmit_packets_dropped_total|container_network_transmit_packets_total|container_oom_events_total|container_spec_memory_limit_bytes|container_spec_memory_swap_limit_bytes
+                  regex: container_cpu_cfs_periods_total|container_cpu_cfs_throttled_periods_total|container_cpu_cfs_throttled_seconds_total|container_cpu_system_seconds_total|container_cpu_user_seconds_total|container_fs_reads_bytes_total|container_fs_reads_total|container_fs_writes_bytes_total|container_fs_writes_total|container_memory_cache|container_memory_kernel_usage|container_memory_swap|container_network_receive_bytes_total|container_network_receive_errors_total|container_network_receive_packets_dropped_total|container_network_receive_packets_total|container_network_transmit_bytes_total|container_network_transmit_errors_total|container_network_transmit_packets_dropped_total|container_network_transmit_packets_total|container_oom_events_total|container_spec_memory_limit_bytes|container_spec_memory_swap_limit_bytes|container_threads
                   action: keep
                 # Agent V2 reports container series per container and network series per pod; drop the pause and cgroup aggregates.
                 - source_labels: [__name__, container]
-                  regex: container_(cpu|memory|spec|fs|oom)_.+;(POD)?
+                  regex: container_((cpu|memory|spec|fs|oom)_.+|threads);(POD)?
                   action: drop
                 - source_labels: [__name__, pod]
                   regex: container_network_.+;
@@ -536,6 +541,8 @@ data:
               - set(metric.name, "container.net.rcvd.packets") where metric.name == "container_network_receive_packets_total"
               - set(metric.name, "container.net.sent.packets") where metric.name == "container_network_transmit_packets_total"
               - set(metric.name, "container.memory.oom_events") where metric.name == "container_oom_events_total"
+              - set(metric.name, "container.memory.kernel") where metric.name == "container_memory_kernel_usage"
+              - set(metric.name, "container.pid.thread_count") where metric.name == "container_threads"
               - scale_metric(1000000000.0) where metric.name == "container.cpu.usage"
               - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.network_plugin.latency.sum"
               - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.pod.start.duration.sum"
@@ -553,6 +560,11 @@ data:
               - copy_metric(name="container.memory.limit") where metric.name == "kubernetes.memory.limits"
               - copy_metric(name="container.io.read") where metric.name == "kubernetes.io.read_bytes"
               - copy_metric(name="container.io.write") where metric.name == "kubernetes.io.write_bytes"
+              - copy_metric(name="container.cpu.elapsed.periods") where metric.name == "kubernetes.cpu.cfs.periods"
+              - copy_metric(name="container.cpu.throttled.periods") where metric.name == "kubernetes.cpu.cfs.throttled.periods"
+              - copy_metric(name="container.cpu.throttled") where metric.name == "kubernetes.cpu.cfs.throttled.seconds"
+              # Agent V2 sends throttled time in nanoseconds per second.
+              - scale_metric(1000000000.0) where metric.name == "container.cpu.throttled"
           # Agent V2's container check names block devices by kernel name; its kubelet check keeps cAdvisor's /dev path.
           - context: datapoint
             statements:
@@ -659,6 +671,8 @@ data:
           # cAdvisor reports an unlimited container as 0; Agent V2 sends no limit for it.
           datapoint:
             - 'metric.name == "container.memory.limit" and value_double == 0.0'
+            # cAdvisor reports 0 kernel memory on cgroup v2; Agent V2 reads it from memory.stat instead.
+            - 'metric.name == "container.memory.kernel" and value_double == 0.0'
       transform/self-metrics:
         error_mode: ignore
         metric_statements:

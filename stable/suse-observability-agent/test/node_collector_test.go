@@ -458,6 +458,38 @@ func TestNodeCollectorNoMemoryLimitWithoutLimit(t *testing.T) {
 	assert.NotContains(t, fmt.Sprint(datapointDrops(config)), "kubernetes.memory.limits")
 }
 
+// Agent V2's container check reads these from the cgroup; cAdvisor exposes the same counters. Throttled time is
+// sent in nanoseconds per second.
+func TestNodeCollectorContainerCgroupRows(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	statements := transformStatements(config, "transform/resource-compat")
+	for _, row := range [][3]string{
+		{"container.cpu.elapsed.periods", "kubernetes.cpu.cfs.periods", "container_cpu_cfs_periods_total"},
+		{"container.cpu.throttled.periods", "kubernetes.cpu.cfs.throttled.periods", "container_cpu_cfs_throttled_periods_total"},
+		{"container.cpu.throttled", "kubernetes.cpu.cfs.throttled.seconds", "container_cpu_cfs_throttled_seconds_total"},
+	} {
+		copyAt := indexOf(statements, any(`copy_metric(name="`+row[0]+`") where metric.name == "`+row[1]+`"`))
+		require.GreaterOrEqual(t, copyAt, 0, row[0])
+		renameAt := indexOf(statements, any(`set(metric.name, "`+row[1]+`") where metric.name == "`+row[2]+`"`))
+		require.GreaterOrEqual(t, renameAt, 0, row[1])
+		assert.Less(t, renameAt, copyAt, row[0])
+	}
+	assert.Less(t, indexOf(statements, `copy_metric(name="container.cpu.throttled") where metric.name == "kubernetes.cpu.cfs.throttled.seconds"`),
+		indexOf(statements, `scale_metric(1000000000.0) where metric.name == "container.cpu.throttled"`))
+	assert.Contains(t, statements, `set(metric.name, "container.memory.kernel") where metric.name == "container_memory_kernel_usage"`)
+	assert.Contains(t, statements, `set(metric.name, "container.pid.thread_count") where metric.name == "container_threads"`)
+	assert.Contains(t, datapointDrops(config), `metric.name == "container.memory.kernel" and value_double == 0.0`)
+
+	kept := contractAllowlist(t, config)
+	for _, name := range []string{"container.cpu.elapsed.periods", "container.cpu.throttled", "container.cpu.throttled.periods", "container.memory.kernel", "container.pid.thread_count"} {
+		assert.True(t, kept.MatchString(name), name)
+	}
+	rules := relabelRules(nodeCollectorScrapes(config)["prometheus/cadvisor"])
+	assert.True(t, relabelDrops(t, rules, []string{"__name__", "container"}, "container_threads", ""))
+	assert.True(t, relabelDrops(t, rules, []string{"__name__", "container"}, "container_threads", "POD"))
+	assert.False(t, relabelDrops(t, rules, []string{"__name__", "container"}, "container_threads", "app"))
+}
+
 // metric.type is an enum in OTTL; comparing it with a string never matches.
 func TestNodeCollectorSumsConvertedToGauges(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
