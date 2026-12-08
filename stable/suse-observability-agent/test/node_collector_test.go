@@ -490,6 +490,24 @@ func TestNodeCollectorContainerCgroupRows(t *testing.T) {
 	assert.False(t, relabelDrops(t, rules, []string{"__name__", "container"}, "container_threads", "app"))
 }
 
+// Agent V2's image_id is the full image reference from the container status, not only its digest.
+func TestNodeCollectorImageIDFullReference(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	statements := transformStatements(config, "transform/agent-v2-labels")
+	digests := indexOf(statements, `set(attributes["image_id"], attributes["container.image.repo_digests"][0]) where attributes["container.image.repo_digests"] != nil and Len(attributes["container.image.repo_digests"]) > 0`)
+	imageID := indexOf(statements, `set(attributes["image_id"], attributes["container.image.id"]) where attributes["container.image.id"] != nil`)
+	prefix := indexOf(statements, `replace_pattern(attributes["image_id"], "^docker-pullable://", "") where attributes["image_id"] != nil`)
+	require.GreaterOrEqual(t, digests, 0)
+	assert.Less(t, digests, imageID)
+	assert.Less(t, imageID, prefix)
+	assert.NotContains(t, fmt.Sprint(statements), "ExtractPatterns(attributes[\"container.image.repo_digests\"]")
+	for _, statement := range statements {
+		if strings.HasPrefix(statement.(string), "keep_keys(") {
+			assert.NotContains(t, statement, `"container.image.id"`)
+		}
+	}
+}
+
 // metric.type is an enum in OTTL; comparing it with a string never matches.
 func TestNodeCollectorSumsConvertedToGauges(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
