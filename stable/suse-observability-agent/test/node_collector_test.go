@@ -283,6 +283,18 @@ func TestNodeCollectorContractAllowlist(t *testing.T) {
 	}
 }
 
+// Agent V2's kubelet check scrapes /metrics and /metrics/slis by default, but reports container filesystem usage
+// from the stats summary only when that is its source, which is Windows-only by default.
+func TestNodeCollectorKubeletDefaultsOnly(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	kept := contractAllowlist(t, config)
+	assert.False(t, kept.MatchString("kubernetes.filesystem.usage"))
+	assert.NotContains(t, fmt.Sprint(transformStatements(config, "transform/resource-compat")), "kubernetes.filesystem.usage")
+	for _, name := range []string{"kubernetes.kubelet.pleg.last_seen", "kubernetes.kubelet.pod.worker.duration.sum", "kubernetes.kubelet.runtime.operations", "kubernetes.kubelet.cpu_manager.pinning_requests_total", "kubernetes.slis.kubernetes_healthcheck"} {
+		assert.True(t, kept.MatchString(name), name)
+	}
+}
+
 // Current kubelets no longer register cAdvisor's load metrics, so there is no source for this row.
 func TestNodeCollectorNoCPULoadAverage(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
