@@ -508,6 +508,30 @@ func TestNodeCollectorImageIDFullReference(t *testing.T) {
 	}
 }
 
+// The Agent V2 tagger gives a CronJob's Pods their Job as owner, plus kube_job and kube_cronjob, which the platform
+// stores as job_name and cronjob.
+func TestNodeCollectorJobOwnerLabels(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	statements := transformStatements(config, "transform/agent-v2-labels")
+	ownerKind := `set(attributes["kube_ownerref_kind"], "job") where attributes["k8s.replicaset.name"] == nil and attributes["k8s.statefulset.name"] == nil and attributes["k8s.daemonset.name"] == nil and attributes["k8s.job.name"] != nil`
+	require.Contains(t, statements, ownerKind)
+	assert.NotContains(t, ownerKind, "k8s.cronjob.name")
+	assert.Contains(t, statements, `set(attributes["kube_ownerref_name"], attributes["k8s.job.name"]) where attributes["k8s.replicaset.name"] == nil and attributes["k8s.statefulset.name"] == nil and attributes["k8s.daemonset.name"] == nil and attributes["k8s.job.name"] != nil`)
+	assert.Contains(t, statements, `set(attributes["job_name"], attributes["k8s.job.name"]) where attributes["k8s.job.name"] != nil`)
+	assert.Contains(t, statements, `set(attributes["cronjob"], attributes["k8s.cronjob.name"]) where attributes["k8s.cronjob.name"] != nil`)
+	extract := config.Processors["k8sattributes"].(map[string]any)["extract"].(map[string]any)["metadata"]
+	assert.Contains(t, extract, "k8s.job.name")
+	assert.Contains(t, extract, "k8s.cronjob.name")
+	keep := statements[indexOf(statements, `delete_key(attributes, "sts.pod_level")`):]
+	for _, statement := range keep {
+		if strings.HasPrefix(statement.(string), "keep_keys(") {
+			for _, label := range []string{"job_name", "cronjob", "kube_ownerref_kind", "kube_ownerref_name"} {
+				assert.Contains(t, statement, `"`+label+`"`)
+			}
+		}
+	}
+}
+
 // metric.type is an enum in OTTL; comparing it with a string never matches.
 func TestNodeCollectorSumsConvertedToGauges(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))

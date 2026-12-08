@@ -92,7 +92,7 @@
 {{- $resourceLabels := list
   "cluster_name" "sts_host" "interval" "namespace" "pod_name" "container" "display_container_name"
   "container_id" "image_name" "image_tag" "image_id" "short_image"
-  "deployment" "daemonset" "statefulset" "replicaset" "kube_ownerref_kind" "kube_ownerref_name"
+  "deployment" "daemonset" "statefulset" "replicaset" "job_name" "cronjob" "kube_ownerref_kind" "kube_ownerref_name"
   "kube_app_name" "kube_app_instance" "kube_app_component" "kube_app_part_of"
   "k8s.cluster.name" "k8s.node.name" "k8s.namespace.name" "k8s.pod.name" "k8s.pod.uid" "k8s.container.name"
   "k8s.deployment.name" "k8s.daemonset.name" "k8s.statefulset.name" "k8s.replicaset.name" "k8s.job.name" "k8s.cronjob.name"
@@ -656,6 +656,8 @@ data:
               - set(attributes["kube_ownerref_name"], attributes["k8s.daemonset.name"]) where attributes["k8s.replicaset.name"] == nil and attributes["k8s.statefulset.name"] == nil and attributes["k8s.daemonset.name"] != nil
               - set(attributes["kube_ownerref_kind"], "job") where attributes["k8s.replicaset.name"] == nil and attributes["k8s.statefulset.name"] == nil and attributes["k8s.daemonset.name"] == nil and attributes["k8s.job.name"] != nil
               - set(attributes["kube_ownerref_name"], attributes["k8s.job.name"]) where attributes["k8s.replicaset.name"] == nil and attributes["k8s.statefulset.name"] == nil and attributes["k8s.daemonset.name"] == nil and attributes["k8s.job.name"] != nil
+              - set(attributes["job_name"], attributes["k8s.job.name"]) where attributes["k8s.job.name"] != nil
+              - set(attributes["cronjob"], attributes["k8s.cronjob.name"]) where attributes["k8s.cronjob.name"] != nil
               - set(attributes["sts_host"], Concat([attributes["k8s.node.name"], "-", attributes["cluster_name"]], "")) where attributes["k8s.node.name"] != nil and attributes["cluster_name"] != nil
               - set(attributes["service.namespace"], "")
               - keep_keys(attributes, [{{ range $i, $key := $resourceLabels }}{{ if $i }}, {{ end }}"{{ $key }}"{{ end }}])
