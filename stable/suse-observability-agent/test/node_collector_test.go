@@ -532,6 +532,22 @@ func TestNodeCollectorJobOwnerLabels(t *testing.T) {
 	}
 }
 
+// Agent V2's kubelet and container checks skip network series of host-network Pods.
+func TestNodeCollectorNoNetworkForHostNetworkPods(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	extract := config.Processors["k8sattributes"].(map[string]any)["extract"].(map[string]any)["metadata"]
+	assert.Contains(t, extract, "k8s.pod.ip")
+	assert.Contains(t, transformStatements(config, "transform/resource-compat"),
+		`set(attributes["sts.host_network"], true) where IsMatch(metric.name, "^(kubernetes[.]network[.]|container[.]net[.])") and resource.attributes["k8s.pod.ip"] == "${env:KUBE_NODE_IP}"`)
+	assert.Contains(t, datapointDrops(config), `attributes["sts.host_network"] == true`)
+	assert.Contains(t, transformStatements(config, "transform/self-metrics"), `delete_key(attributes, "k8s.pod.ip")`)
+	for _, statement := range transformStatements(config, "transform/agent-v2-labels") {
+		if strings.HasPrefix(statement.(string), "keep_keys(") {
+			assert.NotContains(t, statement, `"k8s.pod.ip"`)
+		}
+	}
+}
+
 // metric.type is an enum in OTTL; comparing it with a string never matches.
 func TestNodeCollectorSumsConvertedToGauges(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))

@@ -470,6 +470,7 @@ data:
             - k8s.node.name
             - k8s.pod.name
             - k8s.pod.uid
+            - k8s.pod.ip
             - k8s.replicaset.name
             - container.id
             - container.image.name
@@ -570,6 +571,8 @@ data:
             statements:
               - replace_pattern(attributes["device"], "^/dev/", "") where IsMatch(metric.name, "^container[.]io[.]")
               - set(attributes["device_name"], attributes["device"]) where IsMatch(metric.name, "^container[.]io[.]") and attributes["device"] != nil
+              # Agent V2 reports no network for host-network Pods; their Pod IP is the node IP.
+              - set(attributes["sts.host_network"], true) where IsMatch(metric.name, "^(kubernetes[.]network[.]|container[.]net[.])") and resource.attributes["k8s.pod.ip"] == "${env:KUBE_NODE_IP}"
       cumulativetodelta:
         include:
           metrics:
@@ -678,6 +681,7 @@ data:
             - 'metric.name == "container.memory.limit" and value_double == 0.0'
             # cAdvisor reports 0 kernel memory on cgroup v2; Agent V2 reads it from memory.stat instead.
             - 'metric.name == "container.memory.kernel" and value_double == 0.0'
+            - 'attributes["sts.host_network"] == true'
       transform/self-metrics:
         error_mode: ignore
         metric_statements:
@@ -686,6 +690,7 @@ data:
               - set(attributes["k8s.cluster.name"], "${env:K8S_CLUSTER_NAME}")
               - set(attributes["service.name"], "suse-observability-agent-node-collector")
               - set(attributes["service.instance.id"], attributes["k8s.pod.uid"]) where attributes["service.instance.id"] == nil and attributes["k8s.pod.uid"] != nil
+              - delete_key(attributes, "k8s.pod.ip")
       batch: {}
 
     exporters:
