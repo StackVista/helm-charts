@@ -83,6 +83,22 @@
   "kubernetes.startup_probe.failure.total"
   "kubernetes.startup_probe.success.total"
   "kubernetes.startup_probe.unknown.total"
+  "system.cpu.idle"
+  "system.cpu.iowait"
+  "system.cpu.system"
+  "system.cpu.user"
+  "system.io.rkb_s"
+  "system.io.wkb_s"
+  "system.load.norm.1"
+  "system.load.norm.15"
+  "system.load.norm.5"
+  "system.mem.buffered"
+  "system.mem.cached"
+  "system.mem.total"
+  "system.mem.usable"
+  "system.mem.used"
+  "system.swap.free"
+  "system.swap.total"
 }}
 {{- $contractPattern := list }}
 {{- range $contractMetrics }}
@@ -379,6 +395,9 @@ data:
         collection_interval: {{ .Values.otel.nodeCollector.collectionInterval }}
         scrapers:
           cpu:
+            metrics:
+              system.cpu.utilization:
+                enabled: true
           disk:
           filesystem:
             exclude_mount_points:
@@ -417,8 +436,15 @@ data:
                 - sysfs
                 - tracefs
               match_type: strict
+          # Agent V2 reports load divided by the number of CPUs.
           load:
+            cpu_average: true
           memory:
+            metrics:
+              system.memory.limit:
+                enabled: true
+              system.linux.memory.available:
+                enabled: true
           network:
           paging:
           processes:
@@ -573,6 +599,22 @@ data:
               - copy_metric(name="container.cpu.throttled") where metric.name == "kubernetes.cpu.cfs.throttled.seconds"
               # Agent V2 sends throttled time in nanoseconds per second.
               - scale_metric(1000000000.0) where metric.name == "container.cpu.throttled"
+              - copy_metric(name="system.cpu.idle") where metric.name == "system.cpu.utilization"
+              - copy_metric(name="system.cpu.iowait") where metric.name == "system.cpu.utilization"
+              - copy_metric(name="system.cpu.system") where metric.name == "system.cpu.utilization"
+              - copy_metric(name="system.cpu.user") where metric.name == "system.cpu.utilization"
+              - set(metric.name, "system.load.norm.1") where metric.name == "system.cpu.load_average.1m"
+              - set(metric.name, "system.load.norm.5") where metric.name == "system.cpu.load_average.5m"
+              - set(metric.name, "system.load.norm.15") where metric.name == "system.cpu.load_average.15m"
+              - copy_metric(name="system.mem.buffered") where metric.name == "system.memory.usage"
+              - copy_metric(name="system.mem.cached") where metric.name == "system.memory.usage"
+              - copy_metric(name="system.mem.used") where metric.name == "system.memory.usage"
+              - set(metric.name, "system.mem.total") where metric.name == "system.memory.limit"
+              - set(metric.name, "system.mem.usable") where metric.name == "system.linux.memory.available"
+              - copy_metric(name="system.swap.free") where metric.name == "system.paging.usage"
+              - copy_metric(name="system.swap.total") where metric.name == "system.paging.usage"
+              - copy_metric(name="system.io.rkb_s") where metric.name == "system.disk.io"
+              - copy_metric(name="system.io.wkb_s") where metric.name == "system.disk.io"
           # Agent V2's container check names block devices by kernel name; its kubelet check keeps cAdvisor's /dev path.
           - context: datapoint
             statements:
@@ -580,6 +622,30 @@ data:
               - set(attributes["device_name"], attributes["device"]) where IsMatch(metric.name, "^container[.]io[.]") and attributes["device"] != nil
               # Agent V2 reports no network for host-network Pods; their Pod IP is the node IP.
               - set(attributes["sts.host_network"], true) where IsMatch(metric.name, "^(kubernetes[.]network[.]|container[.]net[.])") and resource.attributes["k8s.pod.ip"] == "${env:KUBE_NODE_IP}"
+              # Agent V2 reports host totals: zero the states and directions a row does not count, then aggregate them away.
+              - set(value_double, Double(value_int)) where IsMatch(metric.name, "^system[.](mem|swap)[.]")
+              - set(value_double, 0.0) where metric.name == "system.cpu.idle" and attributes["state"] != "idle"
+              - set(value_double, 0.0) where metric.name == "system.cpu.iowait" and attributes["state"] != "wait"
+              - set(value_double, 0.0) where metric.name == "system.cpu.system" and attributes["state"] != "system" and attributes["state"] != "interrupt" and attributes["state"] != "softirq"
+              - set(value_double, 0.0) where metric.name == "system.cpu.user" and attributes["state"] != "user" and attributes["state"] != "nice"
+              - set(value_double, 0.0) where metric.name == "system.mem.buffered" and attributes["state"] != "buffered"
+              - set(value_double, 0.0) where metric.name == "system.mem.cached" and attributes["state"] != "cached"
+              # With MemAvailable accounting off, used + buffered + cached is Agent V2's total minus free.
+              - set(value_double, 0.0) where metric.name == "system.mem.used" and attributes["state"] != "used" and attributes["state"] != "buffered" and attributes["state"] != "cached"
+              - set(value_double, 0.0) where metric.name == "system.swap.free" and attributes["state"] != "free"
+              - set(value_double, 0.0) where metric.name == "system.swap.total" and attributes["state"] != "used" and attributes["state"] != "free"
+              - set(value_double, 0.0) where metric.name == "system.io.rkb_s" and attributes["direction"] != "read"
+              - set(value_double, 0.0) where metric.name == "system.io.wkb_s" and attributes["direction"] != "write"
+              - set(attributes["device_name"], attributes["device"]) where IsMatch(metric.name, "^system[.]io[.]") and attributes["device"] != nil
+          - context: metric
+            statements:
+              - aggregate_on_attributes("mean", ["state"]) where IsMatch(metric.name, "^system[.]cpu[.](idle|iowait|system|user)$")
+              - aggregate_on_attributes("sum", []) where IsMatch(metric.name, "^system[.](cpu[.](idle|iowait|system|user)|mem[.](buffered|cached|used)|swap[.](free|total))$")
+              - aggregate_on_attributes("sum", ["device", "device_name"]) where IsMatch(metric.name, "^system[.]io[.][rw]kb_s$")
+              # Agent V2 units: percent, MiB and kB/s.
+              - scale_metric(100.0) where IsMatch(metric.name, "^system[.]cpu[.](idle|iowait|system|user)$")
+              - scale_metric(0.00000095367431640625) where IsMatch(metric.name, "^system[.](mem|swap)[.]")
+              - scale_metric(0.0009765625) where IsMatch(metric.name, "^system[.]io[.][rw]kb_s$")
       cumulativetodelta:
         include:
           metrics:
@@ -605,6 +671,7 @@ data:
             - container_oom_events_total
             - container.memory.page_faults
             - container.memory.major_page_faults
+            - system.disk.io
             - kubernetes.kubelet.evictions
             - kubernetes.kubelet.pleg.discard_events
             - kubernetes.kubelet.cpu_manager.pinning_errors_total
@@ -635,6 +702,7 @@ data:
           - container_oom_events_total
           - container.memory.page_faults
           - container.memory.major_page_faults
+          - system.disk.io
       transform/agent-v2-labels:
         error_mode: ignore
         metric_statements:
@@ -682,6 +750,8 @@ data:
               - set(name, "")
           - context: metric
             statements:
+              # Agent V2's host checks carry no tagger tags, so their series have no cluster_name.
+              - delete_key(resource.attributes, "cluster_name") where IsMatch(metric.name, "^system[.]")
               - convert_sum_to_gauge() where metric.type == METRIC_DATA_TYPE_SUM
               - set(metric.unit, "")
       filter/contract:

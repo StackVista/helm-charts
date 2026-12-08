@@ -301,7 +301,7 @@ func TestNodeCollectorNoCPULoadAverage(t *testing.T) {
 	assert.False(t, contractAllowlist(t, config).MatchString("kubernetes.cpu.load.10s.avg"))
 	keep := relabelRules(nodeCollectorScrapes(config)["prometheus/cadvisor"])[0]["regex"].(string)
 	assert.NotContains(t, keep, "container_cpu_load_average_10s")
-	assert.NotContains(t, fmt.Sprint(transformStatements(config, "transform/resource-compat")), "load")
+	assert.NotContains(t, fmt.Sprint(transformStatements(config, "transform/resource-compat")), "kubernetes.cpu.load")
 }
 
 func TestNodeCollectorSettingsIgnoredWhenDisabled(t *testing.T) {
@@ -572,6 +572,63 @@ func TestNodeCollectorContainerNetworkPerContainer(t *testing.T) {
 		if strings.HasPrefix(statement.(string), "keep_keys(") {
 			assert.NotContains(t, statement, `"sts.container_net"`)
 		}
+	}
+}
+
+// Agent V2's cpu, load, memory and io checks report host totals in percent, per CPU, MiB and kB/s, with no tagger tags.
+func TestNodeCollectorSystemRows(t *testing.T) {
+	resources := renderNodeCollector(t, "values/node-collector-enabled.yaml")
+	config := nodeCollectorConfigFrom(t, resources)
+	scrapers := config.Receivers["hostmetrics"].(map[string]any)["scrapers"].(map[string]any)
+	assert.Equal(t, map[string]any{"system.cpu.utilization": map[string]any{"enabled": true}}, scrapers["cpu"].(map[string]any)["metrics"])
+	assert.Equal(t, true, scrapers["load"].(map[string]any)["cpu_average"])
+	memory := scrapers["memory"].(map[string]any)["metrics"].(map[string]any)
+	for _, metric := range []string{"system.memory.limit", "system.linux.memory.available"} {
+		assert.Equal(t, map[string]any{"enabled": true}, memory[metric], metric)
+	}
+	assert.Contains(t, resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0].Args, "--feature-gates=-receiver.hostmetricsreceiver.UseLinuxMemAvailable")
+
+	deltas := config.Processors["cumulativetodelta"].(map[string]any)["include"].(map[string]any)["metrics"].([]any)
+	rates := config.Processors["deltatorate"].(map[string]any)["metrics"].([]any)
+	assert.Contains(t, deltas, "system.disk.io")
+	assert.Contains(t, rates, "system.disk.io")
+
+	statements := transformStatements(config, "transform/resource-compat")
+	for _, statement := range []string{
+		`copy_metric(name="system.cpu.user") where metric.name == "system.cpu.utilization"`,
+		`set(metric.name, "system.load.norm.1") where metric.name == "system.cpu.load_average.1m"`,
+		`copy_metric(name="system.mem.used") where metric.name == "system.memory.usage"`,
+		`set(metric.name, "system.mem.total") where metric.name == "system.memory.limit"`,
+		`set(metric.name, "system.mem.usable") where metric.name == "system.linux.memory.available"`,
+		`copy_metric(name="system.swap.total") where metric.name == "system.paging.usage"`,
+		`copy_metric(name="system.io.rkb_s") where metric.name == "system.disk.io"`,
+		`set(value_double, 0.0) where metric.name == "system.cpu.user" and attributes["state"] != "user" and attributes["state"] != "nice"`,
+		`set(value_double, 0.0) where metric.name == "system.cpu.system" and attributes["state"] != "system" and attributes["state"] != "interrupt" and attributes["state"] != "softirq"`,
+		`set(value_double, 0.0) where metric.name == "system.mem.used" and attributes["state"] != "used" and attributes["state"] != "buffered" and attributes["state"] != "cached"`,
+		`set(value_double, 0.0) where metric.name == "system.io.rkb_s" and attributes["direction"] != "read"`,
+		`scale_metric(100.0) where IsMatch(metric.name, "^system[.]cpu[.](idle|iowait|system|user)$")`,
+		`scale_metric(0.00000095367431640625) where IsMatch(metric.name, "^system[.](mem|swap)[.]")`,
+		`scale_metric(0.0009765625) where IsMatch(metric.name, "^system[.]io[.][rw]kb_s$")`,
+	} {
+		assert.Contains(t, statements, statement)
+	}
+	toDouble := indexOf(statements, `set(value_double, Double(value_int)) where IsMatch(metric.name, "^system[.](mem|swap)[.]")`)
+	require.GreaterOrEqual(t, toDouble, 0)
+	assert.Less(t, toDouble, indexOf(statements, `set(value_double, 0.0) where metric.name == "system.mem.buffered" and attributes["state"] != "buffered"`))
+	mean := indexOf(statements, `aggregate_on_attributes("mean", ["state"]) where IsMatch(metric.name, "^system[.]cpu[.](idle|iowait|system|user)$")`)
+	sum := indexOf(statements, `aggregate_on_attributes("sum", []) where IsMatch(metric.name, "^system[.](cpu[.](idle|iowait|system|user)|mem[.](buffered|cached|used)|swap[.](free|total))$")`)
+	require.GreaterOrEqual(t, mean, 0)
+	assert.Less(t, mean, sum)
+	assert.Contains(t, statements, `aggregate_on_attributes("sum", ["device", "device_name"]) where IsMatch(metric.name, "^system[.]io[.][rw]kb_s$")`)
+
+	assert.Contains(t, transformStatements(config, "transform/agent-v2-labels"), `delete_key(resource.attributes, "cluster_name") where IsMatch(metric.name, "^system[.]")`)
+
+	kept := contractAllowlist(t, config)
+	for _, name := range []string{"system.cpu.idle", "system.cpu.iowait", "system.cpu.system", "system.cpu.user", "system.load.norm.1", "system.load.norm.5", "system.load.norm.15", "system.mem.buffered", "system.mem.cached", "system.mem.total", "system.mem.usable", "system.mem.used", "system.swap.free", "system.swap.total", "system.io.rkb_s", "system.io.wkb_s"} {
+		assert.True(t, kept.MatchString(name), name)
+	}
+	for _, name := range []string{"system.cpu.utilization", "system.memory.usage", "system.disk.io", "system.cpu.load_average.1m"} {
+		assert.False(t, kept.MatchString(name), name)
 	}
 }
 

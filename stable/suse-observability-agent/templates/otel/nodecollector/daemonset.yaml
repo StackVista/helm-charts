@@ -68,6 +68,7 @@ spec:
           imagePullPolicy: {{ .Values.otel.nodeCollector.image.pullPolicy }}
           args:
             - --config=/etc/otel/config.yaml
+            - --feature-gates=-receiver.hostmetricsreceiver.UseLinuxMemAvailable
           env:
           {{ include "stackstate-k8s-agent.apiKeyEnv" . | nindent 10 }}
           - name: KUBE_NODE_NAME
