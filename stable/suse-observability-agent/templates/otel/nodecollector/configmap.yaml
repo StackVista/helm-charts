@@ -516,7 +516,7 @@ data:
               - delete_key(attributes, "k8s.cluster.name")
               - set(attributes["k8s.cluster.name"], "${env:K8S_CLUSTER_NAME}")
               - set(attributes["k8s.node.name"], "${env:KUBE_NODE_NAME}") where attributes["k8s.node.name"] == nil
-          # kubeletstats reports page faults as a gauge of a running count; Agent V2 sends per-interval increases.
+          # kubeletstats reports page faults as a gauge of a running count; Agent V2 sends the increase per check run.
           - context: metric
             statements:
               - convert_gauge_to_sum("cumulative", true) where metric.name == "container.memory.page_faults" or metric.name == "container.memory.major_page_faults"
@@ -550,6 +550,8 @@ data:
               - set(metric.name, "container.memory.kernel") where metric.name == "container_memory_kernel_usage"
               - set(metric.name, "container.pid.thread_count") where metric.name == "container_threads"
               - scale_metric(1000000000.0) where metric.name == "container.cpu.usage"
+              # Agent V2's container check runs every 40 seconds by default; scale the rate to its increase per run.
+              - scale_metric(40.0) where metric.name == "container.memory.page_faults" or metric.name == "container.memory.major_page_faults"
               - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.network_plugin.latency.sum"
               - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.pod.start.duration.sum"
               - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.pod.worker.duration.sum"
@@ -631,6 +633,8 @@ data:
           - container.net.rcvd
           - container.net.sent
           - container_oom_events_total
+          - container.memory.page_faults
+          - container.memory.major_page_faults
       transform/agent-v2-labels:
         error_mode: ignore
         metric_statements:

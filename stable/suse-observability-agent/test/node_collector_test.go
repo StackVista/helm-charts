@@ -401,7 +401,8 @@ func transformStatements(config nodeCollectorConfig, processor string) []any {
 	return statements
 }
 
-// Agent V2 sends page faults as monotonic counts and kubernetes.network.* and container.net.* as rates.
+// Agent V2 sends page faults as monotonic counts, the increase per 40-second container check run, and
+// kubernetes.network.* and container.net.* as rates.
 func TestNodeCollectorPageFaultsUptimeAndNetwork(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
 	deltas := config.Processors["cumulativetodelta"].(map[string]any)["include"].(map[string]any)["metrics"].([]any)
@@ -411,8 +412,10 @@ func TestNodeCollectorPageFaultsUptimeAndNetwork(t *testing.T) {
 		`convert_gauge_to_sum("cumulative", true) where metric.name == "container.memory.page_faults" or metric.name == "container.memory.major_page_faults"`)
 	for _, metric := range []string{"container.memory.page_faults", "container.memory.major_page_faults"} {
 		assert.Contains(t, deltas, metric)
-		assert.NotContains(t, rates, metric)
+		assert.Contains(t, rates, metric)
 	}
+	assert.Contains(t, transformStatements(config, "transform/resource-compat"),
+		`scale_metric(40.0) where metric.name == "container.memory.page_faults" or metric.name == "container.memory.major_page_faults"`)
 
 	metrics := config.Receivers["kubeletstats"].(map[string]any)["metrics"].(map[string]any)
 	assert.Equal(t, map[string]any{"enabled": true}, metrics["container.uptime"])
