@@ -109,7 +109,8 @@
   "cluster_name" "sts_host" "interval" "namespace" "pod_name" "container" "display_container_name"
   "container_id" "image_name" "image_tag" "image_id" "short_image"
   "deployment" "daemonset" "statefulset" "replicaset" "job_name" "cronjob" "kube_ownerref_kind" "kube_ownerref_name"
-  "kube_app_name" "kube_app_instance" "kube_app_component" "kube_app_part_of"
+  "kube_app_name" "kube_app_instance" "kube_app_version" "kube_app_component" "kube_app_part_of" "kube_app_managed_by"
+  "persistentvolumeclaim"
   "k8s.cluster.name" "k8s.node.name" "k8s.namespace.name" "k8s.pod.name" "k8s.pod.uid" "k8s.container.name"
   "k8s.deployment.name" "k8s.daemonset.name" "k8s.statefulset.name" "k8s.replicaset.name" "k8s.job.name" "k8s.cronjob.name"
   "service.namespace"
@@ -145,6 +146,12 @@ data:
             enabled: true
           container.uptime:
             enabled: true
+
+      kubeletpodspec:
+        collection_interval: {{ .Values.otel.nodeCollector.collectionInterval }}
+        endpoint: https://${env:KUBE_NODE_IP}:10250
+        auth_type: serviceAccount
+        insecure_skip_verify: {{ .Values.otel.nodeCollector.skipKubeletTLSVerify }}
 
       prometheus/cadvisor:
         config:
@@ -754,6 +761,20 @@ data:
               - delete_key(resource.attributes, "cluster_name") where IsMatch(metric.name, "^system[.]")
               - convert_sum_to_gauge() where metric.type == METRIC_DATA_TYPE_SUM
               - set(metric.unit, "")
+      # Pod provider series are tagged at Low or Orchestrator cardinality, which carry neither tag.
+      transform/podspec-cardinality:
+        error_mode: ignore
+        metric_statements:
+          - context: resource
+            statements:
+              - delete_key(attributes, "display_container_name") where attributes["container_id"] == nil
+              - delete_key(attributes, "kube_ownerref_name") where attributes["pod_name"] == nil
+      # Agent V2's cAdvisor provider overwrites the pod provider's kubernetes.memory.limits.
+      filter/podspec:
+        error_mode: ignore
+        metrics:
+          metric:
+            - 'metric.name == "kubernetes.memory.limits"'
       filter/contract:
         error_mode: ignore
         metrics:
@@ -820,6 +841,10 @@ data:
         metrics/native:
           receivers: [kubeletstats, prometheus/cadvisor, prometheus/kubelet, prometheus/probes, prometheus/slis, hostmetrics]
           processors: [memory_limiter, transform/scrape-pod, groupbyattrs/pod, transform/pod-level, k8sattributes, transform/node-identity, cumulativetodelta, deltatorate, transform/resource-compat, transform/agent-v2-labels, filter/contract, batch]
+          exporters: [otlphttp/suse-observability{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
+        metrics/podspec:
+          receivers: [kubeletpodspec]
+          processors: [memory_limiter, filter/podspec, transform/node-identity, transform/agent-v2-labels, transform/podspec-cardinality, batch]
           exporters: [otlphttp/suse-observability{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
         metrics/self:
           receivers: [prometheus/self]

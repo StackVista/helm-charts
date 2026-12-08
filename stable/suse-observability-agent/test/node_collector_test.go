@@ -713,5 +713,36 @@ func TestNodeCollectorScrapedSeriesEnrichedPerPod(t *testing.T) {
 	}
 	assert.True(t, found, "node collector needs replicasets to resolve deployment owners")
 
-	assert.True(t, strings.HasSuffix(resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0].Image, ":v0.0.81-agent"))
+	assert.True(t, strings.HasSuffix(resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0].Image, ":v0.0.82-agent"))
+}
+
+// The pod provider's series keep Agent V2's tagger cardinality: k8sattributes would add container.id to
+// restarts and reason series, splitting them per container run.
+func TestNodeCollectorPodSpecPipeline(t *testing.T) {
+	resources := renderNodeCollector(t, "values/node-collector-enabled.yaml")
+	config := nodeCollectorConfigFrom(t, resources)
+
+	podspec, ok := config.Service.Pipelines["metrics/podspec"]
+	require.True(t, ok, "pod spec pipeline was not found")
+	assert.Equal(t, []string{"kubeletpodspec"}, podspec.Receivers)
+	assert.NotContains(t, podspec.Processors, "k8sattributes")
+	assert.Less(t, indexOf(podspec.Processors, "transform/agent-v2-labels"), indexOf(podspec.Processors, "transform/podspec-cardinality"))
+	assert.Contains(t, podspec.Processors, "filter/podspec")
+	for name, pipeline := range config.Service.Pipelines {
+		if name != "metrics/podspec" {
+			assert.NotContains(t, pipeline.Receivers, "kubeletpodspec", name)
+		}
+	}
+
+	filter := config.Processors["filter/podspec"].(map[string]any)["metrics"].(map[string]any)["metric"].([]any)
+	assert.Equal(t, []any{`metric.name == "kubernetes.memory.limits"`}, filter)
+
+	statements := config.Processors["transform/agent-v2-labels"].(map[string]any)["metric_statements"].([]any)[0].(map[string]any)["statements"].([]any)
+	keep := statements[len(statements)-1].(string)
+	for _, attribute := range []string{"persistentvolumeclaim", "kube_app_version", "kube_app_managed_by"} {
+		assert.Contains(t, keep, `"`+attribute+`"`)
+	}
+
+	container := resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0]
+	assert.True(t, strings.HasSuffix(container.Image, ":v0.0.82-agent"), container.Image)
 }

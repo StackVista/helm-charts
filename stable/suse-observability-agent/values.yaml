@@ -958,7 +958,7 @@ otel:
       # otel.nodeCollector.image.repository -- Base container image repository.
       repository: stackstate/sts-opentelemetry-collector
       # otel.nodeCollector.image.tag -- Container image tag. Uses the strict agent collector BOM image.
-      tag: "v0.0.81-agent"
+      tag: "v0.0.82-agent"
       # otel.nodeCollector.image.pullPolicy -- Container image pull policy.
       pullPolicy: IfNotPresent
 

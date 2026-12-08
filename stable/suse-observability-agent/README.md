@@ -723,7 +723,7 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | otel.nodeCollector.hostRootPath | string | `"/hostfs"` | Mount path of the host root filesystem for hostmetrics. |
 | otel.nodeCollector.image.pullPolicy | string | `"IfNotPresent"` | Container image pull policy. |
 | otel.nodeCollector.image.repository | string | `"stackstate/sts-opentelemetry-collector"` | Base container image repository. |
-| otel.nodeCollector.image.tag | string | `"v0.0.81-agent"` | Container image tag. Uses the strict agent collector BOM image. |
+| otel.nodeCollector.image.tag | string | `"v0.0.82-agent"` | Container image tag. Uses the strict agent collector BOM image. |
 | otel.nodeCollector.livenessProbe.enabled | bool | `true` | Enable the liveness probe. |
 | otel.nodeCollector.livenessProbe.failureThreshold | int | `3` | `failureThreshold` for the liveness probe. |
 | otel.nodeCollector.livenessProbe.initialDelaySeconds | int | `10` | `initialDelaySeconds` for the liveness probe. |
