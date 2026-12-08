@@ -23,7 +23,6 @@
   "kubernetes.cpu.cfs.periods"
   "kubernetes.cpu.cfs.throttled.periods"
   "kubernetes.cpu.cfs.throttled.seconds"
-  "kubernetes.cpu.load.10s.avg"
   "kubernetes.cpu.system.total"
   "kubernetes.cpu.usage.total"
   "kubernetes.cpu.user.total"
@@ -145,7 +144,7 @@ data:
               metric_relabel_configs:
                 # Only the cAdvisor series the chart maps; dropping id below would otherwise merge unmapped node-level series.
                 - source_labels: [__name__]
-                  regex: container_cpu_cfs_periods_total|container_cpu_cfs_throttled_periods_total|container_cpu_cfs_throttled_seconds_total|container_cpu_load_average_10s|container_cpu_system_seconds_total|container_cpu_user_seconds_total|container_fs_reads_bytes_total|container_fs_reads_total|container_fs_writes_bytes_total|container_fs_writes_total|container_memory_cache|container_memory_swap|container_network_receive_bytes_total|container_network_receive_errors_total|container_network_receive_packets_dropped_total|container_network_receive_packets_total|container_network_transmit_bytes_total|container_network_transmit_errors_total|container_network_transmit_packets_dropped_total|container_network_transmit_packets_total|container_oom_events_total|container_spec_memory_limit_bytes|container_spec_memory_swap_limit_bytes
+                  regex: container_cpu_cfs_periods_total|container_cpu_cfs_throttled_periods_total|container_cpu_cfs_throttled_seconds_total|container_cpu_system_seconds_total|container_cpu_user_seconds_total|container_fs_reads_bytes_total|container_fs_reads_total|container_fs_writes_bytes_total|container_fs_writes_total|container_memory_cache|container_memory_swap|container_network_receive_bytes_total|container_network_receive_errors_total|container_network_receive_packets_dropped_total|container_network_receive_packets_total|container_network_transmit_bytes_total|container_network_transmit_errors_total|container_network_transmit_packets_dropped_total|container_network_transmit_packets_total|container_oom_events_total|container_spec_memory_limit_bytes|container_spec_memory_swap_limit_bytes
                   action: keep
                 # Agent V2 reports container series per container and network series per pod; drop the pause and cgroup aggregates.
                 - source_labels: [__name__, container]
@@ -514,7 +513,6 @@ data:
         metric_statements:
           - context: metric
             statements:
-              - set(metric.name, "kubernetes.cpu.load.10s.avg") where metric.name == "container_cpu_load_average_10s"
               - set(metric.name, "kubernetes.cpu.system.total") where metric.name == "container_cpu_system_seconds_total"
               - set(metric.name, "kubernetes.cpu.user.total") where metric.name == "container_cpu_user_seconds_total"
               - set(metric.name, "kubernetes.cpu.cfs.periods") where metric.name == "container_cpu_cfs_periods_total"

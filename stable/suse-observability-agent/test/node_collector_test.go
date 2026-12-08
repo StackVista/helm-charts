@@ -283,6 +283,15 @@ func TestNodeCollectorContractAllowlist(t *testing.T) {
 	}
 }
 
+// Current kubelets no longer register cAdvisor's load metrics, so there is no source for this row.
+func TestNodeCollectorNoCPULoadAverage(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	assert.False(t, contractAllowlist(t, config).MatchString("kubernetes.cpu.load.10s.avg"))
+	keep := relabelRules(nodeCollectorScrapes(config)["prometheus/cadvisor"])[0]["regex"].(string)
+	assert.NotContains(t, keep, "container_cpu_load_average_10s")
+	assert.NotContains(t, fmt.Sprint(transformStatements(config, "transform/resource-compat")), "load")
+}
+
 func TestNodeCollectorSettingsIgnoredWhenDisabled(t *testing.T) {
 	baseline := helmtestutil.RenderHelmTemplate(t, "suse-observability-agent", "values/minimal.yaml", "values/node-collector-disabled.yaml")
 	withSettings := helmtestutil.RenderHelmTemplate(t, "suse-observability-agent", "values/minimal.yaml", "values/node-collector-disabled.yaml", "values/node-collector-disabled-with-settings.yaml")
