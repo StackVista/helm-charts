@@ -717,7 +717,7 @@ func TestNodeCollectorSystemRows(t *testing.T) {
 	assert.Less(t, mean, sum)
 	assert.Contains(t, statements, `aggregate_on_attributes("sum", ["device", "device_name"]) where IsMatch(metric.name, "^system[.]io[.][rw]kb_s$")`)
 
-	assert.Contains(t, transformStatements(config, "transform/agent-v2-labels"), `delete_key(resource.attributes, "cluster_name") where IsMatch(metric.name, "^system[.]")`)
+	assert.True(t, hostSeriesPattern(t, config).MatchString("system.mem.used"))
 
 	kept := contractAllowlist(t, config)
 	for _, name := range []string{"system.cpu.idle", "system.cpu.iowait", "system.cpu.system", "system.cpu.user", "system.load.norm.1", "system.load.norm.5", "system.load.norm.15", "system.mem.buffered", "system.mem.cached", "system.mem.total", "system.mem.usable", "system.mem.used", "system.swap.free", "system.swap.total", "system.io.rkb_s", "system.io.wkb_s"} {
@@ -726,6 +726,55 @@ func TestNodeCollectorSystemRows(t *testing.T) {
 	for _, name := range []string{"system.cpu.utilization", "system.memory.usage", "system.disk.io", "system.cpu.load_average.1m"} {
 		assert.False(t, kept.MatchString(name), name)
 	}
+}
+
+func hostSeriesPattern(t *testing.T, config nodeCollectorConfig) *regexp.Regexp {
+	statement := regexp.MustCompile(`^delete_key\(resource\.attributes, "(cluster_name|k8s\.cluster\.name)"\) where IsMatch\(metric\.name, "(.+)"\)$`)
+	patterns := map[string]string{}
+	for _, s := range transformStatements(config, "transform/agent-v2-labels") {
+		if m := statement.FindStringSubmatch(s.(string)); m != nil {
+			patterns[m[1]] = m[2]
+		}
+	}
+	require.Len(t, patterns, 2)
+	require.Equal(t, patterns["cluster_name"], patterns["k8s.cluster.name"])
+	return regexp.MustCompile(patterns["cluster_name"])
+}
+
+// Agent V2's host-level series carry no Pod tags and so no cluster_name, which vmagent turns into the RBAC scope.
+// Series it tags with Pod tags (volume stats, container log usage, probes) keep the cluster labels.
+func TestNodeCollectorHostSeriesWithoutCluster(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	host := hostSeriesPattern(t, config)
+	kept := contractAllowlist(t, config)
+	for _, name := range []string{
+		"system.cpu.user", "system.mem.used", "system.io.rkb_s", "system.load.norm.1",
+		"kubernetes.kubelet.evictions", "kubernetes.kubelet.pleg.discard_events", "kubernetes.kubelet.pleg.last_seen",
+		"kubernetes.kubelet.cpu_manager.pinning_errors_total", "kubernetes.kubelet.cpu_manager.pinning_requests_total",
+		"kubernetes.kubelet.runtime.operations", "kubernetes.kubelet.runtime.errors",
+		"kubernetes.kubelet.runtime.operations.duration.count", "kubernetes.kubelet.runtime.operations.duration.sum",
+		"kubernetes.kubelet.pod.start.duration.count", "kubernetes.kubelet.pod.worker.duration.sum",
+		"kubernetes.kubelet.pod.worker.start.duration.count", "kubernetes.kubelet.network_plugin.latency.count",
+		"kubernetes.slis.kubernetes_healthcheck", "kubernetes.slis.kubernetes_healthchecks_total",
+	} {
+		assert.True(t, kept.MatchString(name), name)
+		assert.True(t, host.MatchString(name), name)
+	}
+	for _, name := range []string{
+		"kubernetes.kubelet.volume.stats.used_bytes", "kubernetes.kubelet.volume.stats.inodes",
+		"kubernetes.kubelet.container.log_filesystem.used_bytes",
+		"kubernetes.liveness_probe.success.total", "kubernetes.readiness_probe.failure.total",
+		"kubernetes.cpu.usage.total", "kubernetes.memory.usage", "kubernetes.network.rx_bytes",
+		"container.cpu.usage", "kubernetes.ephemeral_storage.usage", "kubernetes.kubeletX",
+	} {
+		assert.False(t, host.MatchString(name), name)
+	}
+
+	statements := transformStatements(config, "transform/agent-v2-labels")
+	hostScope := indexOf(statements, any(`delete_key(resource.attributes, "cluster_name") where IsMatch(metric.name, "`+host.String()+`")`))
+	require.GreaterOrEqual(t, hostScope, 0)
+	assert.Less(t, indexOf(statements, `set(attributes["sts_host"], Concat([attributes["k8s.node.name"], "-", attributes["cluster_name"]], "")) where attributes["k8s.node.name"] != nil and attributes["cluster_name"] != nil`), hostScope)
+	assert.Contains(t, config.Processors["groupbyattrs/pod"].(map[string]any)["keys"], "persistentvolumeclaim")
 }
 
 // metric.type is an enum in OTTL; comparing it with a string never matches.
@@ -787,7 +836,7 @@ func TestNodeCollectorScrapedSeriesEnrichedPerPod(t *testing.T) {
 
 	groupByAttrs, ok := config.Processors["groupbyattrs/pod"].(map[string]any)
 	require.True(t, ok)
-	assert.Equal(t, []any{"k8s.namespace.name", "k8s.pod.name", "k8s.container.name", "sts.container_net"}, groupByAttrs["keys"])
+	assert.Equal(t, []any{"k8s.namespace.name", "k8s.pod.name", "k8s.container.name", "sts.container_net", "persistentvolumeclaim"}, groupByAttrs["keys"])
 
 	k8sAttributes := config.Processors["k8sattributes"].(map[string]any)
 	assert.Contains(t, k8sAttributes["pod_association"], map[string]any{"sources": []any{

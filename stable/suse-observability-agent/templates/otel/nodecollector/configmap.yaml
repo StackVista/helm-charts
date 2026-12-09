@@ -104,6 +104,8 @@
 {{- range $contractMetrics }}
 {{- $contractPattern = append $contractPattern (replace "." "[.]" .) }}
 {{- end }}
+{{- /* Agent V2's host-level series: hostmetrics, kubelet /metrics without its Pod and volume series, and SLIs. */}}
+{{- $hostSeriesPattern := "^(system|kubernetes[.]slis|kubernetes[.]kubelet[.](cpu_manager|evictions|network_plugin|pleg|pod|runtime))([.]|$)" }}
 {{- /* Resource attributes stored as labels: Agent V2's tags plus the cluster collector's k8s semantic conventions. Anything else a receiver adds is dropped, so new attributes cannot change series identity. */}}
 {{- $resourceLabels := list
   "cluster_name" "sts_host" "interval" "namespace" "pod_name" "container" "display_container_name"
@@ -499,6 +501,8 @@ data:
           - k8s.pod.name
           - k8s.container.name
           - sts.container_net
+          # Volume series carry Pod tags in Agent V2; separate them from the kubelet's host-level series.
+          - persistentvolumeclaim
       transform/pod-level:
         error_mode: ignore
         metric_statements:
@@ -781,8 +785,9 @@ data:
               - set(name, "")
           - context: metric
             statements:
-              # Agent V2's host checks carry no tagger tags, so their series have no cluster_name.
-              - delete_key(resource.attributes, "cluster_name") where IsMatch(metric.name, "^system[.]")
+              # Agent V2's host-level series carry no Pod tags, so no cluster label for vmagent to scope them by.
+              - delete_key(resource.attributes, "cluster_name") where IsMatch(metric.name, "{{ $hostSeriesPattern }}")
+              - delete_key(resource.attributes, "k8s.cluster.name") where IsMatch(metric.name, "{{ $hostSeriesPattern }}")
               - convert_sum_to_gauge() where metric.type == METRIC_DATA_TYPE_SUM
               - set(metric.unit, "")
       # Pod provider series are tagged at Low or Orchestrator cardinality, which carry neither tag.
