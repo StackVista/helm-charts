@@ -393,6 +393,11 @@ data:
                   regex: kubernetes_healthchecks_total
                   target_label: __name__
                   replacement: kubernetes.slis.kubernetes_healthchecks_total
+                # Agent V2 renames name to sli_name and drops every label whose name starts with type.
+                - source_labels: [name]
+                  target_label: sli_name
+                - regex: name|type.*
+                  action: labeldrop
 
       prometheus/self:
         config:

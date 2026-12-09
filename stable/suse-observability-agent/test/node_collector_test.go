@@ -315,6 +315,32 @@ func TestNodeCollectorKubeletHistogramBuckets(t *testing.T) {
 	assert.Less(t, bound, indexOf(statements, `delete_key(attributes, "le") where IsMatch(metric.name, "^kubernetes[.]kubelet[.].+[.]count$")`))
 }
 
+// Agent V2's SLI provider renames the name label to sli_name and drops tags starting with type.
+func TestNodeCollectorSLILabels(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	rules := relabelRules(nodeCollectorScrapes(config)["prometheus/slis"])
+	copyAt, dropAt := -1, -1
+	for i, rule := range rules {
+		if fmt.Sprint(rule["source_labels"]) == "[name]" && rule["target_label"] == "sli_name" {
+			assert.Nil(t, rule["regex"])
+			assert.Nil(t, rule["replacement"])
+			copyAt = i
+		}
+		if rule["action"] == "labeldrop" {
+			dropAt = i
+			drop := regexp.MustCompile("^(?:" + rule["regex"].(string) + ")$")
+			for _, label := range []string{"name", "type", "types"} {
+				assert.True(t, drop.MatchString(label), label)
+			}
+			for _, label := range []string{"sli_name", "status", "__name__"} {
+				assert.False(t, drop.MatchString(label), label)
+			}
+		}
+	}
+	require.GreaterOrEqual(t, copyAt, 0)
+	assert.Less(t, copyAt, dropAt)
+}
+
 func TestNodeCollectorContractAllowlist(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
 	kept := contractAllowlist(t, config)
