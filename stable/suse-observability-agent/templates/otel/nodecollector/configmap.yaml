@@ -514,7 +514,7 @@ data:
             - k8s.replicaset.name
             - container.id
             - container.image.name
-            - container.image.tag
+            - container.image.tags
             - container.image.repo_digests
             - k8s.container.name
           labels:
@@ -718,7 +718,7 @@ data:
               - delete_key(attributes, "k8s.container.name") where attributes["sts.pod_level"] == true
               - delete_key(attributes, "container.id") where attributes["sts.pod_level"] == true
               - delete_key(attributes, "container.image.name") where attributes["sts.pod_level"] == true
-              - delete_key(attributes, "container.image.tag") where attributes["sts.pod_level"] == true
+              - delete_key(attributes, "container.image.tags") where attributes["sts.pod_level"] == true
               - delete_key(attributes, "container.image.repo_digests") where attributes["sts.pod_level"] == true
               - delete_key(attributes, "sts.pod_level")
               - set(attributes["cluster_name"], attributes["k8s.cluster.name"]) where attributes["k8s.cluster.name"] != nil
@@ -730,6 +730,8 @@ data:
               - set(attributes["statefulset"], attributes["k8s.statefulset.name"]) where attributes["k8s.statefulset.name"] != nil
               - set(attributes["container_id"], attributes["container.id"]) where attributes["container.id"] != nil
               - set(attributes["image_name"], attributes["container.image.name"]) where attributes["container.image.name"] != nil
+              # k8sattributes emits only container.image.tags under its default feature gates; the pod-spec receiver sets container.image.tag.
+              - set(attributes["image_tag"], attributes["container.image.tags"][0]) where attributes["container.image.tags"] != nil and Len(attributes["container.image.tags"]) > 0
               - set(attributes["image_tag"], attributes["container.image.tag"]) where attributes["container.image.tag"] != nil
               # Agent V2 tags the container status imageID minus Docker's docker-pullable:// prefix.
               - set(attributes["image_id"], attributes["container.image.repo_digests"][0]) where attributes["container.image.repo_digests"] != nil and Len(attributes["container.image.repo_digests"]) > 0

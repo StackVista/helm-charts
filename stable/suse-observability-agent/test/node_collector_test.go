@@ -513,6 +513,22 @@ func TestNodeCollectorImageIDFullReference(t *testing.T) {
 	}
 }
 
+// k8sattributes emits container.image.tag only with its DontEmitV0K8sConventions gate off; the stable
+// container.image.tags holds the same tag, "latest" when the image has none, as Agent V2's tagger.
+func TestNodeCollectorImageTagFromStableAttribute(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	metadata := config.Processors["k8sattributes"].(map[string]any)["extract"].(map[string]any)["metadata"]
+	assert.Contains(t, metadata, "container.image.tags")
+	assert.NotContains(t, metadata, "container.image.tag")
+
+	statements := transformStatements(config, "transform/agent-v2-labels")
+	tags := indexOf(statements, `set(attributes["image_tag"], attributes["container.image.tags"][0]) where attributes["container.image.tags"] != nil and Len(attributes["container.image.tags"]) > 0`)
+	podLevel := indexOf(statements, `delete_key(attributes, "container.image.tags") where attributes["sts.pod_level"] == true`)
+	require.GreaterOrEqual(t, podLevel, 0)
+	assert.Less(t, podLevel, tags)
+	assert.Contains(t, statements, `set(attributes["image_tag"], attributes["container.image.tag"]) where attributes["container.image.tag"] != nil`, "the pod-spec receiver sets container.image.tag")
+}
+
 // The Agent V2 tagger gives a CronJob's Pods their Job as owner, plus kube_job and kube_cronjob, which the platform
 // stores as job_name and cronjob.
 func TestNodeCollectorJobOwnerLabels(t *testing.T) {
@@ -661,7 +677,7 @@ func TestNodeCollectorPodLevelResourcesWithoutContainer(t *testing.T) {
 	assert.Contains(t, transformStatements(config, "transform/pod-level"),
 		`set(attributes["sts.pod_level"], true) where (attributes["k8s.pod.uid"] != nil or attributes["k8s.pod.name"] != nil) and attributes["k8s.container.name"] == nil and attributes["sts.container_net"] == nil`)
 	statements := transformStatements(config, "transform/agent-v2-labels")
-	for _, attribute := range []string{"k8s.container.name", "container.id", "container.image.name", "container.image.tag", "container.image.repo_digests"} {
+	for _, attribute := range []string{"k8s.container.name", "container.id", "container.image.name", "container.image.tags", "container.image.repo_digests"} {
 		assert.Contains(t, statements, `delete_key(attributes, "`+attribute+`") where attributes["sts.pod_level"] == true`)
 	}
 	assert.Less(t, indexOf(statements, `delete_key(attributes, "sts.pod_level")`), indexOf(statements, `set(attributes["container"], attributes["k8s.container.name"]) where attributes["k8s.container.name"] != nil`))
