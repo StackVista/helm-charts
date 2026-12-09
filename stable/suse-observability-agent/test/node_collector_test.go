@@ -240,14 +240,25 @@ func TestNodeCollectorEphemeralStoragePerPod(t *testing.T) {
 	assert.NotContains(t, fmt.Sprint(statements), "k8s.container.ephemeral_storage.usage")
 }
 
-// Agent V2 submits these as monotonic counts: per-interval increases, not rates.
+// Agent V2 submits these as monotonic counts, the increase per 40-second kubelet check run, whatever the scrape
+// interval. Its runtime operation and error counters are gauges of the raw count.
 func TestNodeCollectorKubeletCountersAsDeltas(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
 	deltas := config.Processors["cumulativetodelta"].(map[string]any)["include"].(map[string]any)["metrics"].([]any)
 	rates := config.Processors["deltatorate"].(map[string]any)["metrics"].([]any)
+	statements := transformStatements(config, "transform/resource-compat")
+	scale := `scale_metric(40.0) where IsMatch(metric.name, "^kubernetes[.]kubelet[.](evictions|pleg[.]discard_events|cpu_manager[.]pinning_(errors|requests)_total)$")`
+	require.Contains(t, statements, scale)
+	pattern := regexp.MustCompile(strings.TrimSuffix(strings.TrimPrefix(scale, `scale_metric(40.0) where IsMatch(metric.name, "`), `")`))
 	for _, metric := range []string{"kubernetes.kubelet.evictions", "kubernetes.kubelet.pleg.discard_events", "kubernetes.kubelet.cpu_manager.pinning_errors_total", "kubernetes.kubelet.cpu_manager.pinning_requests_total"} {
 		assert.Contains(t, deltas, metric)
+		assert.Contains(t, rates, metric)
+		assert.True(t, pattern.MatchString(metric), metric)
+	}
+	for _, metric := range []string{"kubernetes.kubelet.runtime.operations", "kubernetes.kubelet.runtime.errors", "kubernetes.kubelet.pleg.last_seen", "kubernetes.kubelet.pod.start.duration.count"} {
+		assert.NotContains(t, deltas, metric)
 		assert.NotContains(t, rates, metric)
+		assert.False(t, pattern.MatchString(metric), metric)
 	}
 }
 

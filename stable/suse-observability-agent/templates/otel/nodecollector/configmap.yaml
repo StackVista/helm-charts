@@ -598,6 +598,8 @@ data:
               - scale_metric(1000000000.0) where metric.name == "container.cpu.usage"
               # Agent V2's container check runs every 40 seconds by default; scale the rate to its increase per run.
               - scale_metric(40.0) where metric.name == "container.memory.page_faults" or metric.name == "container.memory.major_page_faults"
+              # Agent V2's kubelet check also runs every 40 seconds and sends these counters as monotonic counts.
+              - scale_metric(40.0) where IsMatch(metric.name, "^kubernetes[.]kubelet[.](evictions|pleg[.]discard_events|cpu_manager[.]pinning_(errors|requests)_total)$")
               - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.network_plugin.latency.sum"
               - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.pod.start.duration.sum"
               - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.pod.worker.duration.sum"
@@ -726,6 +728,10 @@ data:
           - container.memory.page_faults
           - container.memory.major_page_faults
           - system.disk.io
+          - kubernetes.kubelet.evictions
+          - kubernetes.kubelet.pleg.discard_events
+          - kubernetes.kubelet.cpu_manager.pinning_errors_total
+          - kubernetes.kubelet.cpu_manager.pinning_requests_total
       transform/agent-v2-labels:
         error_mode: ignore
         metric_statements:
