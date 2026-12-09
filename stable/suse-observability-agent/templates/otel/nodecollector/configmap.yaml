@@ -199,6 +199,14 @@ data:
                 - targets:
                     - ${env:KUBE_NODE_IP}:10250
               metric_relabel_configs:
+                # Agent V2 sends each finite bucket as a .count series with its upper_bound, and the total count with upper_bound none.
+                - source_labels: [__name__, le]
+                  regex: kubelet_(network_plugin_operations|pod_start|pod_worker|pod_worker_start|runtime_operations)_duration_seconds_bucket;.*Inf.*
+                  action: drop
+                - source_labels: [__name__]
+                  regex: kubelet_(network_plugin_operations|pod_start|pod_worker|pod_worker_start|runtime_operations)_duration_seconds_count
+                  target_label: upper_bound
+                  replacement: none
                 - source_labels: [__name__]
                   regex: kubelet_container_log_filesystem_used_bytes
                   target_label: __name__
@@ -216,7 +224,7 @@ data:
                   target_label: __name__
                   replacement: kubernetes.kubelet.evictions
                 - source_labels: [__name__]
-                  regex: kubelet_network_plugin_operations_duration_seconds_count
+                  regex: kubelet_network_plugin_operations_duration_seconds_(count|bucket)
                   target_label: __name__
                   replacement: kubernetes.kubelet.network_plugin.latency.count
                 - source_labels: [__name__]
@@ -228,15 +236,15 @@ data:
                   target_label: __name__
                   replacement: kubernetes.kubelet.pleg.last_seen
                 - source_labels: [__name__]
-                  regex: kubelet_pod_start_duration_seconds_count
+                  regex: kubelet_pod_start_duration_seconds_(count|bucket)
                   target_label: __name__
                   replacement: kubernetes.kubelet.pod.start.duration.count
                 - source_labels: [__name__]
-                  regex: kubelet_pod_worker_duration_seconds_count
+                  regex: kubelet_pod_worker_duration_seconds_(count|bucket)
                   target_label: __name__
                   replacement: kubernetes.kubelet.pod.worker.duration.count
                 - source_labels: [__name__]
-                  regex: kubelet_pod_worker_start_duration_seconds_count
+                  regex: kubelet_pod_worker_start_duration_seconds_(count|bucket)
                   target_label: __name__
                   replacement: kubernetes.kubelet.pod.worker.start.duration.count
                 - source_labels: [__name__]
@@ -248,7 +256,7 @@ data:
                   target_label: __name__
                   replacement: kubernetes.kubelet.runtime.errors
                 - source_labels: [__name__]
-                  regex: kubelet_runtime_operations_duration_seconds_count
+                  regex: kubelet_runtime_operations_duration_seconds_(count|bucket)
                   target_label: __name__
                   replacement: kubernetes.kubelet.runtime.operations.duration.count
                 - source_labels: [__name__]
@@ -627,6 +635,9 @@ data:
             statements:
               - replace_pattern(attributes["device"], "^/dev/", "") where IsMatch(metric.name, "^container[.]io[.]")
               - set(attributes["device_name"], attributes["device"]) where IsMatch(metric.name, "^container[.]io[.]") and attributes["device"] != nil
+              # Agent V2 converts kubelet histogram bucket bounds to microseconds and formats them with %f.
+              - set(attributes["upper_bound"], Format("%f", [Double(attributes["le"]) * 1000000.0])) where IsMatch(metric.name, "^kubernetes[.]kubelet[.].+[.]count$") and attributes["le"] != nil
+              - delete_key(attributes, "le") where IsMatch(metric.name, "^kubernetes[.]kubelet[.].+[.]count$")
               # Agent V2 reports no network for host-network Pods; their Pod IP is the node IP.
               - set(attributes["sts.host_network"], true) where IsMatch(metric.name, "^(kubernetes[.]network[.]|container[.]net[.])") and resource.attributes["k8s.pod.ip"] == "${env:KUBE_NODE_IP}"
               # Agent V2 reports host totals: zero the states and directions a row does not count, then aggregate them away.

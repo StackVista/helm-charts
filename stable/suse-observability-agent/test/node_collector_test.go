@@ -272,6 +272,49 @@ func TestNodeCollectorKubeletHistogramSums(t *testing.T) {
 	}
 }
 
+// Agent V2's kubelet check sends histograms with send_histogram_buckets on: every finite bucket as a .count series
+// with upper_bound in microseconds, formatted with %f, and the total count with upper_bound none.
+func TestNodeCollectorKubeletHistogramBuckets(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	rules := relabelRules(nodeCollectorScrapes(config)["prometheus/kubelet"])
+	renames := map[string]any{}
+	renameAt := map[string]int{}
+	for i, rule := range rules {
+		if rule["target_label"] == "__name__" {
+			renames[rule["regex"].(string)] = rule["replacement"]
+			renameAt[rule["regex"].(string)] = i
+		}
+	}
+	byBound := []string{"__name__", "le"}
+	for source, name := range map[string]string{
+		"kubelet_network_plugin_operations_duration_seconds": "kubernetes.kubelet.network_plugin.latency.count",
+		"kubelet_pod_start_duration_seconds":                 "kubernetes.kubelet.pod.start.duration.count",
+		"kubelet_pod_worker_duration_seconds":                "kubernetes.kubelet.pod.worker.duration.count",
+		"kubelet_pod_worker_start_duration_seconds":          "kubernetes.kubelet.pod.worker.start.duration.count",
+		"kubelet_runtime_operations_duration_seconds":        "kubernetes.kubelet.runtime.operations.duration.count",
+	} {
+		assert.Equal(t, name, renames[source+"_(count|bucket)"], source)
+		assert.True(t, relabelDrops(t, rules, byBound, source+"_bucket", "+Inf"), source)
+		assert.False(t, relabelDrops(t, rules, byBound, source+"_bucket", "0.5"), source)
+		assert.False(t, relabelDrops(t, rules, byBound, source+"_count", ""), source)
+		total := -1
+		for i, rule := range rules {
+			if rule["target_label"] == "upper_bound" && regexp.MustCompile("^(?:"+rule["regex"].(string)+")$").MatchString(source+"_count") {
+				assert.Equal(t, "none", rule["replacement"])
+				assert.False(t, regexp.MustCompile("^(?:"+rule["regex"].(string)+")$").MatchString(source+"_bucket"))
+				total = i
+			}
+		}
+		require.GreaterOrEqual(t, total, 0, source)
+		assert.Less(t, total, renameAt[source+"_(count|bucket)"], source)
+	}
+
+	statements := transformStatements(config, "transform/resource-compat")
+	bound := indexOf(statements, `set(attributes["upper_bound"], Format("%f", [Double(attributes["le"]) * 1000000.0])) where IsMatch(metric.name, "^kubernetes[.]kubelet[.].+[.]count$") and attributes["le"] != nil`)
+	require.GreaterOrEqual(t, bound, 0)
+	assert.Less(t, bound, indexOf(statements, `delete_key(attributes, "le") where IsMatch(metric.name, "^kubernetes[.]kubelet[.].+[.]count$")`))
+}
+
 func TestNodeCollectorContractAllowlist(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
 	kept := contractAllowlist(t, config)
