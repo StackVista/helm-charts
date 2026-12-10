@@ -774,7 +774,54 @@ func TestNodeCollectorHostSeriesWithoutCluster(t *testing.T) {
 	hostScope := indexOf(statements, any(`delete_key(resource.attributes, "cluster_name") where IsMatch(metric.name, "`+host.String()+`")`))
 	require.GreaterOrEqual(t, hostScope, 0)
 	assert.Less(t, indexOf(statements, `set(attributes["sts_host"], Concat([attributes["k8s.node.name"], "-", attributes["cluster_name"]], "")) where attributes["k8s.node.name"] != nil and attributes["cluster_name"] != nil`), hostScope)
-	assert.Contains(t, config.Processors["groupbyattrs/pod"].(map[string]any)["keys"], "persistentvolumeclaim")
+}
+
+// Agent V2 adds the Orchestrator-cardinality tags of a Pod mounting the PVC to its volume stats
+// (minus pod_phase and persistentvolumeclaim). The kubelet's /metrics series carry only namespace and
+// persistentvolumeclaim, so they come from kubeletstats' per-Pod volume stats, which hold the same values.
+func TestNodeCollectorVolumeStatsWithPodTags(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	kubeletstats := config.Receivers["kubeletstats"].(map[string]any)
+	assert.Contains(t, kubeletstats["metric_groups"], "volume")
+	assert.Contains(t, kubeletstats["extra_metadata_labels"], "k8s.volume.type")
+	assert.Equal(t, map[string]any{"enabled": true}, kubeletstats["metrics"].(map[string]any)["k8s.pod.volume.usage"])
+
+	rules := relabelRules(nodeCollectorScrapes(config)["prometheus/kubelet"])
+	statements := transformStatements(config, "transform/resource-compat")
+	kept := contractAllowlist(t, config)
+	host := hostSeriesPattern(t, config)
+	for source, name := range map[string]string{
+		"k8s.volume.available":   "available_bytes",
+		"k8s.volume.capacity":    "capacity_bytes",
+		"k8s.pod.volume.usage":   "used_bytes",
+		"k8s.volume.inodes":      "inodes",
+		"k8s.volume.inodes.free": "inodes_free",
+		"k8s.volume.inodes.used": "inodes_used",
+	} {
+		assert.True(t, relabelDrops(t, rules, []string{"__name__"}, "kubelet_volume_stats_"+name), name)
+		assert.Contains(t, statements, `set(metric.name, "kubernetes.kubelet.volume.stats.`+name+`") where metric.name == "`+source+`" and resource.attributes["k8s.persistentvolumeclaim.name"] != nil`)
+		assert.True(t, kept.MatchString("kubernetes.kubelet.volume.stats."+name), name)
+		assert.False(t, host.MatchString("kubernetes.kubelet.volume.stats."+name), name)
+	}
+	for _, rule := range rules {
+		assert.NotContains(t, fmt.Sprint(rule["replacement"]), "volume", "the kubelet scrape must not produce volume series")
+	}
+	assert.False(t, kept.MatchString("k8s.volume.available"))
+
+	labels := transformStatements(config, "transform/agent-v2-labels")
+	pvc := indexOf(labels, any(`set(attributes["persistentvolumeclaim"], attributes["k8s.persistentvolumeclaim.name"]) where attributes["k8s.persistentvolumeclaim.name"] != nil`))
+	require.GreaterOrEqual(t, pvc, 0)
+	keep := -1
+	for i, statement := range labels {
+		if strings.HasPrefix(statement.(string), "keep_keys(attributes, [") {
+			keep = i
+			assert.Contains(t, statement, `"persistentvolumeclaim"`)
+			assert.NotContains(t, statement, `"k8s.persistentvolumeclaim.name"`)
+			assert.NotContains(t, statement, `"k8s.volume.name"`)
+		}
+	}
+	assert.Less(t, pvc, keep)
+	assert.NotContains(t, config.Processors["groupbyattrs/pod"].(map[string]any)["keys"], "persistentvolumeclaim")
 }
 
 // metric.type is an enum in OTTL; comparing it with a string never matches.
@@ -836,7 +883,7 @@ func TestNodeCollectorScrapedSeriesEnrichedPerPod(t *testing.T) {
 
 	groupByAttrs, ok := config.Processors["groupbyattrs/pod"].(map[string]any)
 	require.True(t, ok)
-	assert.Equal(t, []any{"k8s.namespace.name", "k8s.pod.name", "k8s.container.name", "sts.container_net", "persistentvolumeclaim"}, groupByAttrs["keys"])
+	assert.Equal(t, []any{"k8s.namespace.name", "k8s.pod.name", "k8s.container.name", "sts.container_net"}, groupByAttrs["keys"])
 
 	k8sAttributes := config.Processors["k8sattributes"].(map[string]any)
 	assert.Contains(t, k8sAttributes["pod_association"], map[string]any{"sources": []any{
