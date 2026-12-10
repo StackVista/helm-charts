@@ -57,6 +57,7 @@ var expectedWorkloadsHA = []string{
 	"Job/suse-observability-topic-create-*",
 	"Job/suse-observability-ch-clean*",
 	"Job/suse-observability-init-pvc-*",
+	"Job/suse-observability-ai-task-token-keys-*",
 	// CronJobs
 	"CronJob/suse-observability-backup-sg",
 	"CronJob/suse-observability-backup-sg-v2",
@@ -100,6 +101,7 @@ var expectedWorkloadsNonHA = []string{
 	"Job/suse-observability-topic-create-*",
 	"Job/suse-observability-ch-clean*",
 	"Job/suse-observability-init-pvc-*",
+	"Job/suse-observability-ai-task-token-keys-*",
 	// CronJobs
 	"CronJob/suse-observability-backup-sg",
 	"CronJob/suse-observability-backup-sg-v2",

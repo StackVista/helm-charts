@@ -114,6 +114,7 @@ func TestResourceNamingUpgradeCompatibility(t *testing.T) {
 			}
 
 			allowSplitReceiverMonitors(t, expected, actual)
+			allowAiTaskToken(t, expected)
 			for resource, fields := range expected {
 				actualFields, found := actual[resource]
 				if assert.True(t, found, "resource removed: %s", resource) {
@@ -503,5 +504,61 @@ func allowSplitReceiverMonitors(t *testing.T, expected, actual namingUpgradeCont
 		}
 		split["app.kubernetes.io/component"] = "receiver-" + part
 		expected[monitor] = map[string]interface{}{"namespace": fields["namespace"], "selector": map[string]interface{}{"matchLabels": split}}
+	}
+}
+
+// The AI task token (stackstate#1285) adds a key Job with its RBAC, and a key volume on
+// the AI proxy pod (api or server) and the AI Assistant. No existing resource is renamed.
+func allowAiTaskToken(t *testing.T, expected namingUpgradeContract) {
+	t.Helper()
+	const name = "suse-observability-ai-task-token-keys"
+	secretVolume := func(keys ...string) map[string]interface{} {
+		items := []interface{}{}
+		for _, key := range keys {
+			item := map[string]interface{}{"key": key, "path": key}
+			if key == "private-key.pem" {
+				item["mode"] = float64(0440)
+			}
+			items = append(items, item)
+		}
+		return map[string]interface{}{
+			"name":   "ai-task-token",
+			"secret": map[string]interface{}{"items": items, "secretName": "suse-observability-ai-task-token"},
+		}
+	}
+	volumes := map[string]map[string]interface{}{
+		"Deployment/api":           secretVolume("private-key.pem", "active-kid", "jwks.json"),
+		"Deployment/server":        secretVolume("private-key.pem", "active-kid", "jwks.json"),
+		"StatefulSet/ai-assistant": secretVolume("jwks.json"),
+	}
+	patched := 0
+	for resource, fields := range expected {
+		selector, _ := fields["selector"].(map[string]interface{})
+		labels, _ := selector["matchLabels"].(map[string]interface{})
+		component, _ := labels["app.kubernetes.io/component"].(string)
+		volume, found := volumes[strings.SplitN(resource, "/", 2)[0]+"/"+component]
+		if !found {
+			continue
+		}
+		existing, _ := fields["volumes"].([]interface{})
+		fields["volumes"] = append(existing, volume)
+		patched++
+	}
+	require.Equal(t, 2, patched, "the AI proxy pod and the AI Assistant should get the task token volume")
+
+	expected["ServiceAccount/"+name] = map[string]interface{}{"namespace": "observability"}
+	expected["Role/"+name] = map[string]interface{}{"namespace": "observability"}
+	expected["RoleBinding/"+name] = map[string]interface{}{
+		"namespace": "observability",
+		"roleRef":   map[string]interface{}{"apiGroup": "rbac.authorization.k8s.io", "kind": "Role", "name": name},
+		"subjects":  []interface{}{map[string]interface{}{"kind": "ServiceAccount", "name": name}},
+	}
+	expected["Job/"+name+"-<timestamp>"] = map[string]interface{}{
+		"namespace":          "",
+		"serviceAccountName": name,
+		"volumes": []interface{}{map[string]interface{}{
+			"emptyDir": map[string]interface{}{"medium": "Memory", "sizeLimit": "1Mi"},
+			"name":     "tmp",
+		}},
 	}
 }

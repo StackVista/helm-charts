@@ -81,6 +81,7 @@ env:
 {{- if .Values.ai.assistant.enabled }}
   {{- $_ := set $deploymentEnv "CONFIG_FORCE_stackstate_featureSwitches_enableAi" "true" }}
   {{- $_ := set $deploymentEnv "AI_SERVICE_URL" (printf "http://%s:%s" (include "stackstate.aiAssistant.service.fullname" .) (include "stackstate.aiAssistant.port" .)) }}
+  {{- $deploymentEnv = merge $deploymentEnv (fromYaml (include "stackstate.aiTaskToken.platform.env" .)) }}
 {{- end }}
 {{- include "stackstate.service.envvars" (merge (dict "DeploymentEnv" $deploymentEnv "extraEnvSecretName" (include "stackstate.api.secret.fullname" .)) . $serviceConfig) }}
 {{- include "stackstate.component.envsFromExistingSecrets" .Values.stackstate.components.all.envsFromExistingSecrets }}
@@ -130,6 +131,9 @@ volumeMounts:
 {{- include "stackstate.service.container.volumes" . }}
 {{- if include "suse-observability.features.enabled" (dict "key" "storeTransactionLogsToPVC.enabled" "context" .) }}
 {{ include "stackstate.service.transactionLog.volumeMount" . }}
+{{- end }}
+{{- if .Values.ai.assistant.enabled }}
+{{ include "stackstate.aiTaskToken.volumeMount" . }}
 {{- end }}
 {{- end -}}
 
@@ -222,6 +226,9 @@ spec:
 {{- $deploymentMode := include "suse-observability.hbase.deploymentMode" . -}}
         {{- if eq $deploymentMode "Mono" }}
         {{ include "stackstate.stackpacks.local.volume" . | nindent 8 }}
+        {{- end }}
+        {{- if .Values.ai.assistant.enabled }}
+        {{- include "stackstate.aiTaskToken.platform.volume" . | nindent 8 }}
         {{- end }}
 {{- end -}}
 

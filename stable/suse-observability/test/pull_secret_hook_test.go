@@ -61,6 +61,22 @@ func TestPullSecretHookUsedByRouterModeJobs(t *testing.T) {
 	assertSingleImagePullSecret(t, active.Spec.Template.Spec.ImagePullSecrets, normalPullSecretName)
 }
 
+func TestPullSecretNormalUsedByAiTaskTokenKeysJob(t *testing.T) {
+	t.Parallel()
+
+	output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability", &helm.Options{
+		ValuesFiles: []string{"values/global_suse_observability_pull_secret_nonha.yaml"},
+		SetValues: map[string]string{
+			"ai.assistant.enabled": "true",
+		},
+	})
+	resources := helmtestutil.NewKubernetesResources(t, output)
+
+	job := taskTokenKeysJob(resources)
+	require.NotNil(t, job, "AI task token keys job should render when the AI Assistant is enabled")
+	assertSingleImagePullSecret(t, job.Spec.Template.Spec.ImagePullSecrets, normalPullSecretName)
+}
+
 // TestPullSecretHookArgoCDCompatibility verifies that with deployment.compatibleWithArgoCD the hook pull
 // secret becomes an ArgoCD PreSync hook (not a Helm hook) and keeps its distinct name, so ArgoCD does not
 // report a duplicate Secret/suse-observability-pull-secret.
