@@ -938,3 +938,38 @@ func TestNodeCollectorPodSpecPipeline(t *testing.T) {
 	container := resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0]
 	assert.True(t, strings.HasSuffix(container.Image, ":v0.0.82-agent"), container.Image)
 }
+
+// The node agent sent to the platform through global.proxy.url and trusted global.customCertificates;
+// the proxy applies to the platform exporter only, not to kubelet or API server traffic.
+func TestNodeCollectorGlobalConnectionSettings(t *testing.T) {
+	output := helmtestutil.RenderHelmTemplate(t, "suse-observability-agent", "values/minimal.yaml", "values/node-collector-enabled.yaml", "values/node-collector-global-connection.yaml")
+	resources := helmtestutil.NewKubernetesResources(t, output)
+	config := nodeCollectorConfigFrom(t, resources)
+
+	exporter := config.Exporters["otlphttp/suse-observability"].(map[string]any)
+	assert.Equal(t, "http://proxy.example.com:3128", exporter["proxy_url"])
+	assert.Equal(t, true, exporter["tls"].(map[string]any)["insecure_skip_verify"])
+	for name, receiver := range config.Receivers {
+		if r, ok := receiver.(map[string]any); ok {
+			assert.NotContains(t, r, "proxy_url", name)
+		}
+	}
+
+	spec := resources.DaemonSets[nodeCollectorName].Spec.Template.Spec
+	var mounted, volume bool
+	for _, m := range spec.Containers[0].VolumeMounts {
+		mounted = mounted || (m.Name == "custom-certificates" && m.MountPath == "/etc/pki/tls/certs")
+	}
+	for _, v := range spec.Volumes {
+		volume = volume || v.Name == "custom-certificates"
+	}
+	assert.True(t, mounted, "custom certificates are mounted")
+	assert.True(t, volume, "custom certificates volume exists")
+}
+
+func TestNodeCollectorWithoutProxy(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	exporter := config.Exporters["otlphttp/suse-observability"].(map[string]any)
+	assert.NotContains(t, exporter, "proxy_url")
+	assert.Equal(t, false, exporter["tls"].(map[string]any)["insecure_skip_verify"])
+}

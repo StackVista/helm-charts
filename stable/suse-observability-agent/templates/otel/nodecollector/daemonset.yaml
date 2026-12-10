@@ -148,6 +148,7 @@ spec:
               mountPath: {{ .Values.otel.nodeCollector.hostRootPath }}
               readOnly: true
               mountPropagation: HostToContainer
+            {{- include "stackstate-k8s-agent.customCertificates.volumeMount" . | nindent 12 }}
       volumes:
         - name: config
           configMap:
@@ -155,4 +156,5 @@ spec:
         - name: hostfs
           hostPath:
             path: /
+        {{- include "stackstate-k8s-agent.customCertificates.volume" . | nindent 8 }}
 {{- end }}

@@ -822,8 +822,11 @@ data:
         auth:
           authenticator: bearertokenauth
         endpoint: ${env:PLATFORM_OTLP_ENDPOINT}
+        {{- with .Values.global.proxy.url }}
+        proxy_url: {{ . | quote }}
+        {{- end }}
         tls:
-          insecure_skip_verify: {{ .Values.otel.nodeCollector.skipSslValidation }}
+          insecure_skip_verify: {{ or .Values.global.skipSslValidation .Values.otel.nodeCollector.skipSslValidation }}
         compression: gzip
         timeout: 30s
         retry_on_failure:
