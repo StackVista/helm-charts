@@ -51,7 +51,7 @@ global:
       repository: stackstate/wait
       # global.wait.image.tag -- Container image tag for wait containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "1.0.12-so27"
+      tag: "1.0.12-so29"
       # global.wait.image.pullPolicy -- Image pull policy for wait containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
       pullPolicy: IfNotPresent
@@ -1188,7 +1188,7 @@ stackstate:
         repository: stackstate/suse-observability-mcp
         # stackstate.components.mcp.image.tag -- Tag used for the `mcp` component Docker image; this will override `stackstate.components.all.image.tag` on a per-service basis.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "20261207032956-316e76ac"
+        tag: "20261210052208-21b466c5"
       # stackstate.components.mcp.replicaCount -- Number of `mcp` replicas.
       # @section -- Public
       replicaCount: 1
@@ -1242,7 +1242,7 @@ stackstate:
         repository: stackstate/suse-observability-borg
         # stackstate.components.aiAssistant.image.tag -- Tag used for the `ai-assistant` component Docker image; this will override `stackstate.components.all.image.tag` on a per-service basis.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "20261207034238-e53448d2"
+        tag: "20261210052732-b60ce8cf"
       serviceAccount:
         # stackstate.components.aiAssistant.serviceAccount.annotations -- Annotations for the ai-assistant `ServiceAccount`. Useful for e.g. AWS IAM Role binding via IRSA: `eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/my-ai-assistant-role`.
         # @section -- Public
@@ -1586,7 +1586,7 @@ stackstate:
         repository: stackstate/envoy
         # stackstate.components.router.image.tag -- Tag used for the `router` component Docker image; this will override `stackstate.components.all.image.tag` on a per-service basis.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.39.6-so9"
+        tag: "1.39.6-so10"
       # stackstate.components.router.podAnnotations -- Extra annotations
       # @section -- Public
       podAnnotations: {}
@@ -1641,7 +1641,7 @@ stackstate:
           repository: stackstate/container-tools
           # stackstate.components.router.mode.image.tag -- Container image tag for router mode containers.
           # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-          tag: "1.8.6-so66"
+          tag: "1.8.6-so70"
           # stackstate.components.router.mode.image.pullPolicy -- Image pull policy for router mode containers.
           # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
           pullPolicy:
@@ -2039,7 +2039,7 @@ stackstate:
         repository: stackstate/clickhouse
         # stackstate.components.clickhouseCleanup.image.tag -- Container image tag for 'clickhouseCleanup' containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "26.8.51.4-so1"
+        tag: "26.8.52.10-so2"
         # stackstate.components.clickhouseCleanup.image.pullPolicy -- Image pull policy `clickhouseCleanup` containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -2102,7 +2102,7 @@ stackstate:
         repository: stackstate/kafka
         # stackstate.components.kafkaTopicCreate.image.tag -- Container image tag for kafka-topic-create containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "3.9.2-so43"
+        tag: "3.9.2-so44"
         # stackstate.components.kafkaTopicCreate.image.pullPolicy -- Image pull policy for kafka-topic-create containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -2152,7 +2152,7 @@ stackstate:
         repository: stackstate/nginx-prometheus-exporter
         # stackstate.components.nginxPrometheusExporter.image.tag -- Container image tag for nginx-prometheus-exporter containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.5.3-so13"
+        tag: "1.5.3-so15"
         # stackstate.components.nginxPrometheusExporter.image.pullPolicy -- Image pull policy for nginx-prometheus-exporter containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -2166,7 +2166,7 @@ stackstate:
         repository: stackstate/container-tools
         # stackstate.components.containerTools.image.tag -- Container image tag for container-tools containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.8.6-so66"
+        tag: "1.8.6-so70"
         # stackstate.components.containerTools.image.pullPolicy -- Image pull policy for container-tools containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -2191,7 +2191,7 @@ stackstate:
         repository: stackstate/vmagent
         # stackstate.components.vmagent.image.tag -- Tag of the `vmagent` Docker image. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.155.0-so7"
+        tag: "1.155.0-so9"
       # stackstate.components.vmagent.poddisruptionbudget -- PodDisruptionBudget settings for `vmagent` pods.
       # @section -- Public
       poddisruptionbudget:
@@ -2282,7 +2282,7 @@ stackstate:
         repository: stackstate/workload-observer
         # stackstate.components.workloadObserver.image.tag -- Tag used for the `workloadObserver` component Docker image..
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "119c9229-1139-release"
+        tag: "119c9229-1140-release"
       # stackstate.components.workloadObserver.podAnnotations -- Extra annotations
       # @section -- Public
       podAnnotations: {}
@@ -2587,7 +2587,7 @@ elasticsearch:
   maxUnavailable: 1
   # elasticsearch.imageTag -- Elasticsearch image tag. Updated by updatecli.
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-  imageTag: "8.19.26-so4"
+  imageTag: "8.19.26-so5"
   # elasticsearch.esJavaOpts -- JVM options of the Elasticsearch nodes, mainly the heap (`-Xmx`/`-Xms`). When unset, the sizing profile sets `-Xmx1500m -Xms1500m` on `trial`, `10-nonha` and `20-nonha` and `-Xmx3g -Xms3g` otherwise, each with `-Des.allow_insecure_settings=true`. A value replaces these options entirely: keep `-Des.allow_insecure_settings=true`, which backups need, and raise the `elasticsearch.resources` memory with the heap.
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
   esJavaOpts: null
@@ -2618,7 +2618,7 @@ elasticsearch:
     image:
       # elasticsearch.prometheus-elasticsearch-exporter.image.tag -- Elasticsearch Prometheus exporter image tag. Updated by updatecli.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "1.11.0-so8"
+      tag: "1.11.0-so10"
     # elasticsearch.prometheus-elasticsearch-exporter.resources -- Resource allocation for the Elasticsearch Prometheus exporter.
     # @section -- Public
     resources: {}
@@ -2690,7 +2690,7 @@ hbase:
       resources: {}
     # hbase.hdfs.version -- Full HDFS image tag. Updated by updatecli.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    version: "3.5.0-so38"
+    version: "3.5.0-so40"
     datanode:
       # hbase.hdfs.datanode.podAnnotations -- Extra annotations on the HDFS datanode pods. Override `hbase.all.podAnnotations`.
       # @section -- Public
@@ -2877,7 +2877,7 @@ kafka:
     # When changing this version, be sure to change the pod annotation stackstate.com/kafkaup-operator.kafka_version aswell, in order
     # for the kafkaup operator to upgrade the inter broker protocol version
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "3.9.2-so43"
+    tag: "3.9.2-so44"
   metrics:
     jmx:
       image:
@@ -2889,7 +2889,7 @@ kafka:
         repository: stackstate/jmx-exporter
         # kafka.metrics.jmx.image.tag -- Kafka JMX exporter image tag
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "0.20.0-so31"
+        tag: "0.20.0-so32"
       # kafka.metrics.jmx.resources -- Resource allocation for the Kafka JMX exporter container.
       # @section -- Public
       resources:
@@ -2991,7 +2991,7 @@ s3proxy:
     repository: stackstate/s3proxy
     # s3proxy.image.tag -- Image tag for S3Proxy
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "3.2.0-so39"
+    tag: "3.2.0-so40"
     # s3proxy.image.pullPolicy -- Image pull policy for S3Proxy
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     pullPolicy: IfNotPresent
@@ -3107,7 +3107,7 @@ zookeeper:
     repository: stackstate/zookeeper
     # zookeeper.image.tag -- ZooKeeper image tag
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "3.9.7-so8"
+    tag: "3.9.7-so9"
   # zookeeper.resources -- Resource allocation for ZooKeeper pods. Fields left unset are taken from the sizing profile.
   # @section -- Public
   resources: {}
@@ -3151,7 +3151,7 @@ anomaly-detection:
   image:
     # anomaly-detection.image.tag -- the chart image tag, e.g. 4.1.3-latest
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "5.2.0-snapshot.247.rebuild.99"
+    tag: "5.2.0-snapshot.247.rebuild.100"
     # anomaly-detection.image.registry -- Base container image registry for all containers, except for the wait container
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     registry: quay.io
@@ -3189,7 +3189,7 @@ victoria-metrics-0:
     image:
       # victoria-metrics-0.server.image.tag -- Victoria Metrics server image tag. Updated by updatecli.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "1.155.0-so6"
+      tag: "1.155.0-so8"
     # victoria-metrics-0.server.fullnameOverride -- Full name override
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     fullnameOverride: suse-observability-victoria-metrics-0
@@ -3226,7 +3226,7 @@ victoria-metrics-0:
       image:
         # victoria-metrics-0.backup.setupCron.image.tag -- Container-tools image for cron setup. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.8.6-so66"
+        tag: "1.8.6-so70"
       # victoria-metrics-0.backup.setupCron.resources -- Resources of the container that sets up the backup cron schedule.
       # @section -- Public
       resources:
@@ -3240,7 +3240,7 @@ victoria-metrics-0:
       image:
         # victoria-metrics-0.backup.vmbackup.image.tag -- VM backup image tag. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.155.0-so15"
+        tag: "1.155.0-so19"
       # victoria-metrics-0.backup.vmbackup.resources -- Resources of the Victoria Metrics backup container.
       # @section -- Public
       resources:
@@ -3286,7 +3286,7 @@ victoria-metrics-1:
     image:
       # victoria-metrics-1.server.image.tag -- Victoria Metrics server image tag. Updated by updatecli.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "1.155.0-so6"
+      tag: "1.155.0-so8"
     # victoria-metrics-1.server.fullnameOverride -- Full name override
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     fullnameOverride: suse-observability-victoria-metrics-1
@@ -3323,7 +3323,7 @@ victoria-metrics-1:
       image:
         # victoria-metrics-1.backup.setupCron.image.tag -- Container-tools image for cron setup. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.8.6-so66"
+        tag: "1.8.6-so70"
       # victoria-metrics-1.backup.setupCron.resources -- Resources of the container that sets up the backup cron schedule.
       # @section -- Public
       resources:
@@ -3337,7 +3337,7 @@ victoria-metrics-1:
       image:
         # victoria-metrics-1.backup.vmbackup.image.tag -- VM backup image tag. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.155.0-so15"
+        tag: "1.155.0-so19"
       # victoria-metrics-1.backup.vmbackup.resources -- Resources of the Victoria Metrics backup container.
       # @section -- Public
       resources:
@@ -3377,7 +3377,7 @@ victoria-metrics:
       repository: stackstate/vmrestore
       # victoria-metrics.restore.image.tag -- Container image tag for 'vmrestore' containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "1.155.0-so7"
+      tag: "1.155.0-so9"
       # victoria-metrics.restore.image.pullPolicy -- Image pull policy for `vmrestore` containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
       pullPolicy: IfNotPresent
@@ -3419,7 +3419,7 @@ clickhouse:
     repository: stackstate/clickhouse
     # clickhouse.image.tag -- Container image tag for 'clickhouse' containers.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "26.8.51.4-so1"
+    tag: "26.8.52.10-so2"
   # clickhouse.replicaCount -- Number of ClickHouse replicas per shard to deploy. When using global.suseObservability.sizing.profile, this value is determined by the sizing profile (1 for most profiles, 3 for 4000-ha).
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
   replicaCount: null
@@ -3446,7 +3446,7 @@ clickhouse:
       repository: stackstate/clickhouse-backup
       # clickhouse.backup.image.tag -- Container image tag for 'clickhouse' backup containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "2.7.2-so48"
+      tag: "2.7.2-so50"
     # clickhouse.backup.bucketName -- Name of the storage bucket where ClickHouse backups are stored.
     # @section -- Public
     bucketName: "sts-clickhouse-backup"
@@ -3524,7 +3524,7 @@ opentelemetry-collector:
     repository: stackstate/sts-opentelemetry-collector
     # opentelemetry-collector.image.tag -- Container image tag for 'opentelemetry-collector' containers.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "v0.0.81"
+    tag: "v0.0.83"
   # opentelemetry-collector.resources -- Resource allocation for the OpenTelemetry collector pods.
   # @section -- Public
   resources:
@@ -3573,7 +3573,7 @@ kubernetes-rbac-agent:
         repository: stackstate/kubernetes-rbac-agent
         # kubernetes-rbac-agent.containers.rbacAgent.image.tag -- The tag for the docker image
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "e0cdba62-1153-release"
+        tag: "e0cdba62-1157-release"
       resources:
         requests:
           # kubernetes-rbac-agent.containers.rbacAgent.resources.requests.memory -- Memory resource requests.
