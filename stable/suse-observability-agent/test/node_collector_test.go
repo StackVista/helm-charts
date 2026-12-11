@@ -1048,3 +1048,172 @@ func TestNodeCollectorWithoutProxy(t *testing.T) {
 	assert.NotContains(t, exporter, "proxy_url")
 	assert.Equal(t, false, exporter["tls"].(map[string]any)["insecure_skip_verify"])
 }
+
+// Tier 1 of the node agent metrics contract: used by shipped content, so no setting turns it off.
+var nodeCollectorTier1 = []string{
+	"container.cpu.elapsed.periods", "container.cpu.throttled", "container.cpu.throttled.periods",
+	"container.cpu.usage", "container.io.read", "container.io.read.operations",
+	"container.io.write", "container.io.write.operations", "container.memory.cache",
+	"container.memory.kernel", "container.memory.rss", "container.memory.usage",
+	"container.pid.thread_count", "kubernetes.kubelet.volume.stats.available_bytes", "kubernetes.kubelet.volume.stats.capacity_bytes",
+	"kubernetes.kubelet.volume.stats.inodes", "kubernetes.kubelet.volume.stats.inodes_used", "kubernetes.kubelet.volume.stats.used_bytes",
+	"kubernetes.memory.limits", "system.cpu.idle", "system.cpu.iowait",
+	"system.cpu.system", "system.cpu.user", "system.io.rkb_s",
+	"system.io.wkb_s", "system.load.norm.1", "system.load.norm.15",
+	"system.load.norm.5", "system.mem.buffered", "system.mem.cached",
+	"system.mem.total", "system.mem.usable", "system.mem.used",
+	"system.swap.free", "system.swap.total",
+}
+
+// Pod-spec rows in tier 1; the pod-spec pipeline has no allowlist.
+var nodeCollectorPodSpecTier1 = []string{"kubernetes.containers.restarts", "kubernetes.cpu.requests", "kubernetes.cpu.limits", "kubernetes.memory.requests"}
+
+// Tier 2 per otel.nodeCollector.metrics group, including pod-spec rows.
+var nodeCollectorTier2 = map[string][]string{
+	"container": {
+		"container.memory.oom_events", "container.memory.working_set",
+	},
+	"cpu":  {},
+	"disk": {},
+	"io":   {},
+	"kubelet": {
+		"kubernetes.containers.last_state.terminated", "kubernetes.containers.last_state.waiting",
+		"kubernetes.containers.running", "kubernetes.containers.state.terminated",
+		"kubernetes.containers.state.waiting", "kubernetes.ephemeral-storage.limits",
+		"kubernetes.ephemeral-storage.requests", "kubernetes.ephemeral_storage.usage",
+		"kubernetes.kubelet.container.log_filesystem.used_bytes", "kubernetes.kubelet.cpu_manager.pinning_errors_total",
+		"kubernetes.kubelet.cpu_manager.pinning_requests_total", "kubernetes.kubelet.evictions",
+		"kubernetes.kubelet.network_plugin.latency.count", "kubernetes.kubelet.network_plugin.latency.sum",
+		"kubernetes.kubelet.pleg.discard_events", "kubernetes.kubelet.pleg.last_seen",
+		"kubernetes.kubelet.pod.start.duration.count", "kubernetes.kubelet.pod.start.duration.sum",
+		"kubernetes.kubelet.pod.worker.duration.count", "kubernetes.kubelet.pod.worker.duration.sum",
+		"kubernetes.kubelet.pod.worker.start.duration.count", "kubernetes.kubelet.pod.worker.start.duration.sum",
+		"kubernetes.kubelet.runtime.errors", "kubernetes.kubelet.runtime.operations",
+		"kubernetes.kubelet.runtime.operations.duration.count", "kubernetes.kubelet.runtime.operations.duration.sum",
+		"kubernetes.kubelet.volume.stats.inodes_free", "kubernetes.liveness_probe.failure.total",
+		"kubernetes.liveness_probe.success.total", "kubernetes.liveness_probe.unknown.total",
+		"kubernetes.network.rx_bytes", "kubernetes.network.rx_dropped",
+		"kubernetes.network.rx_errors", "kubernetes.network.tx_bytes",
+		"kubernetes.network.tx_dropped", "kubernetes.network.tx_errors",
+		"kubernetes.pod.resize.pending", "kubernetes.pod.terminating.duration",
+		"kubernetes.pods.expired", "kubernetes.pods.running",
+		"kubernetes.readiness_probe.failure.total", "kubernetes.readiness_probe.success.total",
+		"kubernetes.readiness_probe.unknown.total", "kubernetes.slis.kubernetes_healthcheck",
+		"kubernetes.slis.kubernetes_healthchecks_total", "kubernetes.startup_probe.failure.total",
+		"kubernetes.startup_probe.success.total", "kubernetes.startup_probe.unknown.total",
+	},
+	"uptime": {},
+}
+
+func renderNodeCollectorGroups(t *testing.T, disabled ...string) (nodeCollectorConfig, string) {
+	values := map[string]string{}
+	for _, group := range disabled {
+		values["otel.nodeCollector.metrics."+group+".enabled"] = "false"
+	}
+	output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability-agent", &helm.Options{
+		ValuesFiles: []string{"values/minimal.yaml", "values/node-collector-enabled.yaml"},
+		SetValues:   values,
+	})
+	resources := helmtestutil.NewKubernetesResources(t, output)
+	return nodeCollectorConfigFrom(t, resources), resources.ConfigMaps[nodeCollectorName+"-config"].Data["config.yaml"]
+}
+
+// The pod-spec filter's group condition, or nil when every group is enabled.
+func podSpecGroupDrops(t *testing.T, config nodeCollectorConfig) *regexp.Regexp {
+	conditions := config.Processors["filter/podspec"].(map[string]any)["metrics"].(map[string]any)["metric"].([]any)
+	require.Equal(t, `metric.name == "kubernetes.memory.limits"`, conditions[0])
+	if len(conditions) == 1 {
+		return nil
+	}
+	require.Len(t, conditions, 2)
+	match := regexp.MustCompile(`^IsMatch\(metric\.name, "(.+)"\)$`).FindStringSubmatch(conditions[1].(string))
+	require.Len(t, match, 2)
+	return regexp.MustCompile(match[1])
+}
+
+func TestNodeCollectorMetricGroupsDefault(t *testing.T) {
+	config, _ := renderNodeCollectorGroups(t)
+	kept := contractAllowlist(t, config)
+	for _, name := range nodeCollectorTier1 {
+		assert.True(t, kept.MatchString(name), name)
+	}
+	for group, names := range nodeCollectorTier2 {
+		for _, name := range names {
+			assert.True(t, kept.MatchString(name), group+": "+name)
+		}
+	}
+	assert.Nil(t, podSpecGroupDrops(t, config))
+	assert.Equal(t, []string{"kubeletstats", "prometheus/cadvisor", "prometheus/kubelet", "prometheus/probes", "prometheus/slis", "hostmetrics"}, config.Service.Pipelines["metrics/native"].Receivers)
+}
+
+// Disabling a group removes exactly its rows, from the native allowlist and from the pod-spec pipeline.
+func TestNodeCollectorMetricGroupDisabled(t *testing.T) {
+	for group, names := range nodeCollectorTier2 {
+		t.Run(group, func(t *testing.T) {
+			config, _ := renderNodeCollectorGroups(t, group)
+			kept := contractAllowlist(t, config)
+			drops := podSpecGroupDrops(t, config)
+			if len(names) == 0 {
+				assert.Nil(t, drops)
+			}
+			for _, name := range nodeCollectorTier1 {
+				assert.True(t, kept.MatchString(name), name)
+			}
+			for other, otherNames := range nodeCollectorTier2 {
+				for _, name := range otherNames {
+					assert.Equal(t, other != group, kept.MatchString(name), other+": "+name)
+					if drops != nil {
+						assert.Equal(t, other == group, drops.MatchString(name), other+": "+name)
+					}
+				}
+			}
+		})
+	}
+}
+
+// Tier-1 rows survive every group being disabled; collection that feeds only disabled groups stops.
+func TestNodeCollectorMetricGroupsAllDisabled(t *testing.T) {
+	var groups []string
+	for group := range nodeCollectorTier2 {
+		groups = append(groups, group)
+	}
+	config, configData := renderNodeCollectorGroups(t, groups...)
+	kept := contractAllowlist(t, config)
+	drops := podSpecGroupDrops(t, config)
+	require.NotNil(t, drops)
+	for _, name := range nodeCollectorTier1 {
+		assert.True(t, kept.MatchString(name), name)
+		assert.False(t, drops.MatchString(name), name)
+	}
+	for _, name := range nodeCollectorPodSpecTier1 {
+		assert.False(t, drops.MatchString(name), name)
+	}
+	for _, names := range nodeCollectorTier2 {
+		for _, name := range names {
+			assert.False(t, kept.MatchString(name), name)
+			assert.True(t, drops.MatchString(name), name)
+		}
+	}
+
+	assert.Equal(t, []string{"kubeletstats", "prometheus/cadvisor", "hostmetrics"}, config.Service.Pipelines["metrics/native"].Receivers)
+	for _, receiver := range []string{"prometheus/kubelet", "prometheus/probes", "prometheus/slis"} {
+		assert.NotContains(t, config.Receivers, receiver)
+	}
+	assert.Contains(t, config.Receivers, "kubeletpodspec")
+	scrapers := config.Receivers["hostmetrics"].(map[string]any)["scrapers"].(map[string]any)
+	assert.NotContains(t, scrapers, "filesystem")
+	assert.NotContains(t, scrapers, "system")
+	for _, scraper := range []string{"cpu", "disk", "load", "memory", "paging"} {
+		assert.Contains(t, scrapers, scraper)
+	}
+	assert.NotContains(t, configData, "kubelet_")
+}
+
+func TestNodeCollectorMetricGroupUnknown(t *testing.T) {
+	_, err := helmtestutil.RenderHelmTemplateOpts(t, "suse-observability-agent", &helm.Options{
+		ValuesFiles: []string{"values/minimal.yaml", "values/node-collector-enabled.yaml"},
+		SetValues:   map[string]string{"otel.nodeCollector.metrics.network.enabled": "false"},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "otel.nodeCollector.metrics.network is not a metric group. The groups are container, cpu, disk, io, kubelet, uptime.")
+}

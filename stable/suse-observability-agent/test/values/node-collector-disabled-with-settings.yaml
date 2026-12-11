@@ -11,3 +11,8 @@ otel:
     kubeletCA:
       configMapName: kubelet-ca
       secretName: kubelet-ca
+    metrics:
+      kubelet:
+        enabled: false
+      network:
+        enabled: false
