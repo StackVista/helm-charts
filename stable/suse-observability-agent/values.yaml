@@ -984,7 +984,7 @@ otel:
 
     metrics:
       container:
-        # otel.nodeCollector.metrics.container.enabled -- Send the container check's metrics that no shipped content uses: container OOM events and working set. Metrics used by shipped content are always sent.
+        # otel.nodeCollector.metrics.container.enabled -- Send the container check's metrics that no shipped content uses: container OOM events, working set, peak memory, CPU, memory and IO pressure stall time, open files and thread limit. Metrics used by shipped content are always sent.
         enabled: true
       cpu:
         # otel.nodeCollector.metrics.cpu.enabled -- Send the cpu check's metrics that no shipped content uses: CPU steal time.

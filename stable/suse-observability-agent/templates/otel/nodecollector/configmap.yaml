@@ -41,8 +41,14 @@
 {{- /* Tier 2: sent by a default Agent V2 but unused by shipped content, grouped by Agent V2 check and sent unless otel.nodeCollector.metrics.<group>.enabled is false. A group lists its pod-spec rows too. */}}
 {{- $tier2Metrics := dict
   "container" (list
+    "container.cpu.partial_stall"
+    "container.io.partial_stall"
     "container.memory.oom_events"
+    "container.memory.partial_stall"
+    "container.memory.usage.peak"
     "container.memory.working_set"
+    "container.pid.open_files"
+    "container.pid.thread_limit"
   )
   "cpu" (list
     "system.cpu.stolen"
@@ -210,11 +216,11 @@ data:
               metric_relabel_configs:
                 # Only the cAdvisor series the chart maps; dropping id below would otherwise merge unmapped node-level series.
                 - source_labels: [__name__]
-                  regex: container_cpu_cfs_periods_total|container_cpu_cfs_throttled_periods_total|container_cpu_cfs_throttled_seconds_total|container_fs_reads_bytes_total|container_fs_reads_total|container_fs_writes_bytes_total|container_fs_writes_total|container_memory_cache|container_memory_kernel_usage|container_network_receive_bytes_total|container_network_receive_errors_total|container_network_receive_packets_dropped_total|container_network_transmit_bytes_total|container_network_transmit_errors_total|container_network_transmit_packets_dropped_total|container_oom_events_total|container_spec_memory_limit_bytes|container_threads
+                  regex: container_cpu_cfs_periods_total|container_cpu_cfs_throttled_periods_total|container_cpu_cfs_throttled_seconds_total|container_file_descriptors|container_fs_reads_bytes_total|container_fs_reads_total|container_fs_writes_bytes_total|container_fs_writes_total|container_memory_cache|container_memory_kernel_usage|container_memory_max_usage_bytes|container_network_receive_bytes_total|container_network_receive_errors_total|container_network_receive_packets_dropped_total|container_network_transmit_bytes_total|container_network_transmit_errors_total|container_network_transmit_packets_dropped_total|container_oom_events_total|container_pressure_cpu_waiting_seconds_total|container_pressure_io_waiting_seconds_total|container_pressure_memory_waiting_seconds_total|container_spec_memory_limit_bytes|container_threads|container_threads_max
                   action: keep
                 # Agent V2 reports container series per container and network series per pod; drop the pause and cgroup aggregates.
                 - source_labels: [__name__, container]
-                  regex: container_((cpu|memory|spec|fs|oom)_.+|threads);(POD)?
+                  regex: container_((cpu|memory|spec|fs|oom|pressure)_.+|threads(_max)?|file_descriptors);(POD)?
                   action: drop
                 - source_labels: [__name__, pod]
                   regex: container_network_.+;
@@ -597,6 +603,14 @@ data:
               - set(metric.name, "container.memory.oom_events") where metric.name == "container_oom_events_total"
               - set(metric.name, "container.memory.kernel") where metric.name == "container_memory_kernel_usage"
               - set(metric.name, "container.pid.thread_count") where metric.name == "container_threads"
+              - set(metric.name, "container.pid.thread_limit") where metric.name == "container_threads_max"
+              - set(metric.name, "container.pid.open_files") where metric.name == "container_file_descriptors"
+              - set(metric.name, "container.memory.usage.peak") where metric.name == "container_memory_max_usage_bytes"
+              # PSI "some" time, which Agent V2 sends in nanoseconds per second.
+              - set(metric.name, "container.cpu.partial_stall") where metric.name == "container_pressure_cpu_waiting_seconds_total"
+              - set(metric.name, "container.io.partial_stall") where metric.name == "container_pressure_io_waiting_seconds_total"
+              - set(metric.name, "container.memory.partial_stall") where metric.name == "container_pressure_memory_waiting_seconds_total"
+              - scale_metric(1000000000.0) where IsMatch(metric.name, "^container[.](cpu|io|memory)[.]partial_stall$")
               - scale_metric(1000000000.0) where metric.name == "container.cpu.usage"
               # Agent V2's kubelet check runs every 40 seconds and sends these counters as monotonic counts.
               - scale_metric(40.0) where IsMatch(metric.name, "^kubernetes[.]kubelet[.](evictions|pleg[.]discard_events|cpu_manager[.]pinning_(errors|requests)_total)$")
@@ -718,6 +732,9 @@ data:
             - container_network_receive_errors_total
             - container_network_transmit_errors_total
             - container_oom_events_total
+            - container_pressure_cpu_waiting_seconds_total
+            - container_pressure_io_waiting_seconds_total
+            - container_pressure_memory_waiting_seconds_total
             - system.disk.io
             - system.disk.operations
             - system.disk.weighted_io_time
@@ -744,6 +761,9 @@ data:
           - container_network_receive_errors_total
           - container_network_transmit_errors_total
           - container_oom_events_total
+          - container_pressure_cpu_waiting_seconds_total
+          - container_pressure_io_waiting_seconds_total
+          - container_pressure_memory_waiting_seconds_total
           - system.disk.io
           - system.disk.operations
           - system.disk.weighted_io_time
@@ -833,6 +853,9 @@ data:
           datapoint:
             # cAdvisor reports 0 kernel memory on cgroup v2; Agent V2 reads it from memory.stat instead.
             - 'metric.name == "container.memory.kernel" and value_double == 0.0'
+            # cAdvisor reports 0 where pids.max or memory.peak is unset; Agent V2 sends nothing.
+            - 'metric.name == "container.pid.thread_limit" and value_double == 0.0'
+            - 'metric.name == "container.memory.usage.peak" and value_double == 0.0'
             - 'attributes["sts.host_network"] == true'
             - 'IsMatch(metric.name, "^system[.]fs[.]inodes[.]") and value_double < 0.0'
       transform/self-metrics:

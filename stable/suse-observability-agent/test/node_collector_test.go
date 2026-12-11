@@ -686,6 +686,49 @@ func TestNodeCollectorContainerCgroupRows(t *testing.T) {
 	assert.False(t, relabelDrops(t, rules, []string{"__name__", "container"}, "container_threads", "app"))
 }
 
+// Agent V2's container check reads PSI, peak memory, the pids limit and the open file count from the cgroup and
+// procfs; cAdvisor exposes the same values. PSI "some" time is sent in nanoseconds per second.
+func TestNodeCollectorContainerPressureAndLimits(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	statements := transformStatements(config, "transform/resource-compat")
+	deltas := config.Processors["cumulativetodelta"].(map[string]any)["include"].(map[string]any)["metrics"].([]any)
+	rates := config.Processors["deltatorate"].(map[string]any)["metrics"].([]any)
+	scale := indexOf(statements, any(`scale_metric(1000000000.0) where IsMatch(metric.name, "^container[.](cpu|io|memory)[.]partial_stall$")`))
+	require.GreaterOrEqual(t, scale, 0)
+	for _, resource := range []string{"cpu", "io", "memory"} {
+		source := "container_pressure_" + resource + "_waiting_seconds_total"
+		assert.Contains(t, deltas, source)
+		assert.Contains(t, rates, source)
+		rename := indexOf(statements, any(`set(metric.name, "container.`+resource+`.partial_stall") where metric.name == "`+source+`"`))
+		require.GreaterOrEqual(t, rename, 0, source)
+		assert.Less(t, rename, scale)
+	}
+	for name, source := range map[string]string{
+		"container.pid.thread_limit":  "container_threads_max",
+		"container.pid.open_files":    "container_file_descriptors",
+		"container.memory.usage.peak": "container_memory_max_usage_bytes",
+	} {
+		assert.Contains(t, statements, `set(metric.name, "`+name+`") where metric.name == "`+source+`"`)
+		assert.NotContains(t, deltas, source)
+	}
+	assert.Contains(t, datapointDrops(config), `metric.name == "container.pid.thread_limit" and value_double == 0.0`)
+	assert.Contains(t, datapointDrops(config), `metric.name == "container.memory.usage.peak" and value_double == 0.0`)
+	assert.NotContains(t, fmt.Sprint(statements), "_stalled_seconds_total")
+
+	rules := relabelRules(nodeCollectorScrapes(config)["prometheus/cadvisor"])
+	for _, source := range []string{"container_threads_max", "container_file_descriptors", "container_memory_max_usage_bytes", "container_pressure_io_waiting_seconds_total"} {
+		assert.True(t, relabelDrops(t, rules, []string{"__name__", "container"}, source, ""), source)
+		assert.True(t, relabelDrops(t, rules, []string{"__name__", "container"}, source, "POD"), source)
+		assert.False(t, relabelDrops(t, rules, []string{"__name__", "container"}, source, "app"), source)
+	}
+	host := hostSeriesPattern(t, config)
+	kept := contractAllowlist(t, config)
+	for _, name := range nodeCollectorTier2["container"] {
+		assert.True(t, kept.MatchString(name), name)
+		assert.False(t, host.MatchString(name), name)
+	}
+}
+
 // Agent V2's image_id is the full image reference from the container status, not only its digest.
 func TestNodeCollectorImageIDFullReference(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
@@ -1220,7 +1263,9 @@ var nodeCollectorPodSpecTier1 = []string{"kubernetes.containers.restarts", "kube
 // Tier 2 per otel.nodeCollector.metrics group, including pod-spec rows.
 var nodeCollectorTier2 = map[string][]string{
 	"container": {
-		"container.memory.oom_events", "container.memory.working_set",
+		"container.cpu.partial_stall", "container.io.partial_stall", "container.memory.oom_events",
+		"container.memory.partial_stall", "container.memory.usage.peak", "container.memory.working_set",
+		"container.pid.open_files", "container.pid.thread_limit",
 	},
 	"cpu": {
 		"system.cpu.stolen",

@@ -735,7 +735,7 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | otel.nodeCollector.livenessProbe.successThreshold | int | `1` | `successThreshold` for the liveness probe. |
 | otel.nodeCollector.livenessProbe.timeoutSeconds | int | `5` | `timeoutSeconds` for the liveness probe. |
 | otel.nodeCollector.logLevel | string | `"info"` | Logging level for the collector (debug, info, warn, error). |
-| otel.nodeCollector.metrics.container.enabled | bool | `true` | Send the container check's metrics that no shipped content uses: container OOM events and working set. Metrics used by shipped content are always sent. |
+| otel.nodeCollector.metrics.container.enabled | bool | `true` | Send the container check's metrics that no shipped content uses: container OOM events, working set, peak memory, CPU, memory and IO pressure stall time, open files and thread limit. Metrics used by shipped content are always sent. |
 | otel.nodeCollector.metrics.cpu.enabled | bool | `true` | Send the cpu check's metrics that no shipped content uses: CPU steal time. |
 | otel.nodeCollector.metrics.disk.enabled | bool | `true` | Send the disk check's metrics that no shipped content uses: filesystem space and inodes per device. Disabling the group turns off the hostmetrics filesystem scraper. |
 | otel.nodeCollector.metrics.io.enabled | bool | `true` | Send the io check's metrics that no shipped content uses: IOPS, utilisation and queue size per device. |
