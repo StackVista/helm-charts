@@ -804,7 +804,7 @@ func TestNodeCollectorSystemRows(t *testing.T) {
 	sum := indexOf(statements, `aggregate_on_attributes("sum", []) where IsMatch(metric.name, "^system[.](cpu[.](idle|iowait|stolen|system|user)|mem[.](buffered|cached|used)|swap[.](free|total))$")`)
 	require.GreaterOrEqual(t, mean, 0)
 	assert.Less(t, mean, sum)
-	assert.Contains(t, statements, `aggregate_on_attributes("sum", ["device", "device_name"]) where IsMatch(metric.name, "^system[.]io[.][rw]kb_s$")`)
+	assert.Contains(t, statements, `aggregate_on_attributes("sum", ["device", "device_name"]) where IsMatch(metric.name, "^system[.]io[.]([rw]kb_s|[rw]_s)$")`)
 
 	assert.True(t, hostSeriesPattern(t, config).MatchString("system.mem.used"))
 
@@ -888,6 +888,57 @@ func TestNodeCollectorDiskRows(t *testing.T) {
 		assert.True(t, host.MatchString(name), name)
 	}
 	for _, name := range []string{"system.filesystem.usage", "system.filesystem.utilization", "system.filesystem.inodes.usage", "system.fs.inodes.in_use", "system.fs.inodes.utilized"} {
+		assert.False(t, kept.MatchString(name), name)
+	}
+}
+
+// Agent V2's io check reports IOPS as rates, utilisation in percent and the queue size as weighted IO time in ms per
+// second divided by 1024, its gauges rounded to two decimals.
+func TestNodeCollectorIORows(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	deltas := config.Processors["cumulativetodelta"].(map[string]any)["include"].(map[string]any)["metrics"].([]any)
+	rates := config.Processors["deltatorate"].(map[string]any)["metrics"].([]any)
+	for _, source := range []string{"system.disk.operations", "system.disk.weighted_io_time", "system.disk.io_time"} {
+		assert.Contains(t, deltas, source)
+		assert.Contains(t, rates, source)
+	}
+	statements := transformStatements(config, "transform/resource-compat")
+	ordered := []string{
+		`copy_metric(name="system.io.r_s") where metric.name == "system.disk.operations"`,
+		`set(value_double, 0.0) where metric.name == "system.io.r_s" and attributes["direction"] != "read"`,
+		`aggregate_on_attributes("sum", ["device", "device_name"]) where IsMatch(metric.name, "^system[.]io[.]([rw]kb_s|[rw]_s)$")`,
+		`scale_metric(0.9765625) where metric.name == "system.io.avg_q_sz"`,
+		`set(value_double, Double(Int(value_double * 100.0 + 0.5)) / 100.0) where IsMatch(metric.name, "^system[.]io[.](avg_q_sz|util)$")`,
+	}
+	for i, statement := range ordered {
+		at := indexOf(statements, any(statement))
+		require.GreaterOrEqual(t, at, 0, statement)
+		if i > 0 {
+			assert.Less(t, indexOf(statements, any(ordered[i-1])), at, statement)
+		}
+	}
+	for _, statement := range []string{
+		`copy_metric(name="system.io.w_s") where metric.name == "system.disk.operations"`,
+		`set(value_double, 0.0) where metric.name == "system.io.w_s" and attributes["direction"] != "write"`,
+		`set(metric.name, "system.io.avg_q_sz") where metric.name == "system.disk.weighted_io_time"`,
+		`set(metric.name, "system.io.util") where metric.name == "system.disk.io_time"`,
+		`scale_metric(100.0) where metric.name == "system.io.util"`,
+	} {
+		assert.Contains(t, statements, statement)
+	}
+	aggregate := regexp.MustCompile(`^system[.]io[.]([rw]kb_s|[rw]_s)$`)
+	for _, name := range []string{"system.io.rkb_s", "system.io.wkb_s", "system.io.r_s", "system.io.w_s"} {
+		assert.True(t, aggregate.MatchString(name), name)
+	}
+	assert.False(t, aggregate.MatchString("system.io.avg_q_sz"))
+
+	kept := contractAllowlist(t, config)
+	host := hostSeriesPattern(t, config)
+	for _, name := range nodeCollectorTier2["io"] {
+		assert.True(t, kept.MatchString(name), name)
+		assert.True(t, host.MatchString(name), name)
+	}
+	for _, name := range []string{"system.io.await", "system.io.r_await", "system.io.w_await", "system.disk.operations", "system.disk.io_time"} {
 		assert.False(t, kept.MatchString(name), name)
 	}
 }
@@ -1169,7 +1220,9 @@ var nodeCollectorTier2 = map[string][]string{
 		"system.disk.free", "system.disk.in_use", "system.disk.total", "system.disk.used", "system.disk.utilized",
 		"system.fs.inodes.free", "system.fs.inodes.total", "system.fs.inodes.used",
 	},
-	"io": {},
+	"io": {
+		"system.io.avg_q_sz", "system.io.r_s", "system.io.util", "system.io.w_s",
+	},
 	"kubelet": {
 		"kubernetes.containers.last_state.terminated", "kubernetes.containers.last_state.waiting",
 		"kubernetes.containers.running", "kubernetes.containers.state.terminated",

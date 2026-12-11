@@ -57,7 +57,12 @@
     "system.fs.inodes.total"
     "system.fs.inodes.used"
   )
-  "io" (list)
+  "io" (list
+    "system.io.avg_q_sz"
+    "system.io.r_s"
+    "system.io.util"
+    "system.io.w_s"
+  )
   "kubelet" (list
     "kubernetes.containers.last_state.terminated"
     "kubernetes.containers.last_state.waiting"
@@ -624,6 +629,10 @@ data:
               - copy_metric(name="system.swap.total") where metric.name == "system.paging.usage"
               - copy_metric(name="system.io.rkb_s") where metric.name == "system.disk.io"
               - copy_metric(name="system.io.wkb_s") where metric.name == "system.disk.io"
+              - copy_metric(name="system.io.r_s") where metric.name == "system.disk.operations"
+              - copy_metric(name="system.io.w_s") where metric.name == "system.disk.operations"
+              - set(metric.name, "system.io.avg_q_sz") where metric.name == "system.disk.weighted_io_time"
+              - set(metric.name, "system.io.util") where metric.name == "system.disk.io_time"
               - copy_metric(name="system.disk.total") where metric.name == "system.filesystem.usage"
               - copy_metric(name="system.disk.used") where metric.name == "system.filesystem.usage"
               - copy_metric(name="system.disk.free") where metric.name == "system.filesystem.usage"
@@ -657,6 +666,8 @@ data:
               - set(value_double, 0.0) where metric.name == "system.swap.total" and attributes["state"] != "used" and attributes["state"] != "free"
               - set(value_double, 0.0) where metric.name == "system.io.rkb_s" and attributes["direction"] != "read"
               - set(value_double, 0.0) where metric.name == "system.io.wkb_s" and attributes["direction"] != "write"
+              - set(value_double, 0.0) where metric.name == "system.io.r_s" and attributes["direction"] != "read"
+              - set(value_double, 0.0) where metric.name == "system.io.w_s" and attributes["direction"] != "write"
               - set(attributes["device_name"], attributes["device"]) where IsMatch(metric.name, "^system[.]io[.]") and attributes["device"] != nil
               - set(value_double, Double(value_int)) where IsMatch(metric.name, "^system[.](disk|fs[.]inodes)[.](total|used|free)$")
               # Agent V2 sends no inode rows for filesystems without inodes, such as btrfs and vfat; mark them for filter/contract.
@@ -671,7 +682,7 @@ data:
             statements:
               - aggregate_on_attributes("mean", ["state"]) where IsMatch(metric.name, "^system[.]cpu[.](idle|iowait|stolen|system|user)$")
               - aggregate_on_attributes("sum", []) where IsMatch(metric.name, "^system[.](cpu[.](idle|iowait|stolen|system|user)|mem[.](buffered|cached|used)|swap[.](free|total))$")
-              - aggregate_on_attributes("sum", ["device", "device_name"]) where IsMatch(metric.name, "^system[.]io[.][rw]kb_s$")
+              - aggregate_on_attributes("sum", ["device", "device_name"]) where IsMatch(metric.name, "^system[.]io[.]([rw]kb_s|[rw]_s)$")
               - aggregate_on_attributes("sum", ["device", "device_name", "mountpoint"]) where IsMatch(metric.name, "^system[.](disk|fs[.]inodes)[.](total|used|free)$")
               # Agent V2 tags partitions by device only, so the mounts of one filesystem are one series.
               - aggregate_on_attributes("max", ["device", "device_name"]) where IsMatch(metric.name, "^system[.](disk[.](total|used|free|utilized|in_use)|fs[.]inodes[.](total|used|free))$")
@@ -681,6 +692,13 @@ data:
               - scale_metric(0.0009765625) where IsMatch(metric.name, "^system[.]io[.][rw]kb_s$")
               - scale_metric(0.0009765625) where IsMatch(metric.name, "^system[.]disk[.](total|used|free)$")
               - scale_metric(100.0) where metric.name == "system.disk.utilized"
+              # Agent V2 divides the weighted IO time in ms per second by 1024 for the queue size.
+              - scale_metric(0.9765625) where metric.name == "system.io.avg_q_sz"
+              - scale_metric(100.0) where metric.name == "system.io.util"
+          # Agent V2's io check rounds its gauges to two decimals.
+          - context: datapoint
+            statements:
+              - set(value_double, Double(Int(value_double * 100.0 + 0.5)) / 100.0) where IsMatch(metric.name, "^system[.]io[.](avg_q_sz|util)$")
       cumulativetodelta:
         include:
           metrics:
@@ -699,6 +717,9 @@ data:
             - container_network_transmit_errors_total
             - container_oom_events_total
             - system.disk.io
+            - system.disk.operations
+            - system.disk.weighted_io_time
+            - system.disk.io_time
             - kubernetes.kubelet.evictions
             - kubernetes.kubelet.pleg.discard_events
             - kubernetes.kubelet.cpu_manager.pinning_errors_total
@@ -722,6 +743,9 @@ data:
           - container_network_transmit_errors_total
           - container_oom_events_total
           - system.disk.io
+          - system.disk.operations
+          - system.disk.weighted_io_time
+          - system.disk.io_time
           - kubernetes.kubelet.evictions
           - kubernetes.kubelet.pleg.discard_events
           - kubernetes.kubelet.cpu_manager.pinning_errors_total
