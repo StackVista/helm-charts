@@ -328,8 +328,7 @@ func TestNodeCollectorTolerationsMatchNodeAgent(t *testing.T) {
 func TestNodeCollectorOptInMetrics(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
 	metrics := config.Receivers["kubeletstats"].(map[string]any)["metrics"].(map[string]any)
-	assert.Equal(t, map[string]any{"enabled": true}, metrics["k8s.container.memory_limit_utilization"])
-	assert.NotContains(t, metrics, "k8s.container.ephemeral_storage.usage")
+	assert.Equal(t, map[string]any{"k8s.pod.volume.usage": map[string]any{"enabled": true}}, metrics)
 }
 
 // Agent V2 reports ephemeral storage per pod, from the kubelet summary's pod EphemeralStorage, which is what
@@ -456,7 +455,7 @@ func TestNodeCollectorSLILabels(t *testing.T) {
 func TestNodeCollectorContractAllowlist(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
 	kept := contractAllowlist(t, config)
-	for _, name := range []string{"kubernetes.cpu.usage.total", "kubernetes.memory.usage_pct", "kubernetes.kubelet.evictions", "kubernetes.kubelet.pod.start.duration.sum", "kubernetes.liveness_probe.failure.total", "container.memory.working_set"} {
+	for _, name := range []string{"container.cpu.usage", "kubernetes.memory.limits", "kubernetes.kubelet.evictions", "kubernetes.kubelet.pod.start.duration.sum", "kubernetes.liveness_probe.failure.total", "container.memory.working_set"} {
 		assert.True(t, kept.MatchString(name), name)
 	}
 	for _, name := range []string{"container.filesystem.usage", "container.cpu.time", "k8s.pod.cpu.usage", "system.uptime", "system.cpu.time", "container_cpu_usage_seconds_total", "kubelet_pod_start_duration_seconds_sum", "kubernetesXcpuXusageXtotal"} {
@@ -530,7 +529,7 @@ func TestNodeCollectorCadvisorAggregatesDropped(t *testing.T) {
 	byPod := []string{"__name__", "pod"}
 
 	assert.True(t, relabelDrops(t, rules, byContainer, "container_memory_cache", ""))
-	assert.True(t, relabelDrops(t, rules, byContainer, "container_cpu_user_seconds_total", "POD"))
+	assert.True(t, relabelDrops(t, rules, byContainer, "container_cpu_cfs_periods_total", "POD"))
 	assert.False(t, relabelDrops(t, rules, byContainer, "container_memory_cache", "app"))
 	assert.False(t, relabelDrops(t, rules, byContainer, "container_network_receive_bytes_total", ""))
 	assert.True(t, relabelDrops(t, rules, byPod, "container_network_receive_bytes_total", ""))
@@ -562,8 +561,7 @@ func TestNodeCollectorScrapeOnlyLabelsRemoved(t *testing.T) {
 	}
 }
 
-// Agent V2's container check names block devices by kernel name, as device and device_name; its kubelet check
-// keeps cAdvisor's /dev path for kubernetes.io.*.
+// Agent V2's container check names block devices by kernel name, as device and device_name.
 func TestNodeCollectorContainerIODeviceNames(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
 	statements := transformStatements(config, "transform/resource-compat")
@@ -582,46 +580,51 @@ func transformStatements(config nodeCollectorConfig, processor string) []any {
 	return statements
 }
 
-// Agent V2 sends page faults as monotonic counts, the increase per 40-second container check run, and
-// kubernetes.network.* and container.net.* as rates.
-func TestNodeCollectorPageFaultsUptimeAndNetwork(t *testing.T) {
+// Agent V2's kubelet check sends kubernetes.network.* as rates.
+func TestNodeCollectorPodNetworkRates(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
 	deltas := config.Processors["cumulativetodelta"].(map[string]any)["include"].(map[string]any)["metrics"].([]any)
 	rates := config.Processors["deltatorate"].(map[string]any)["metrics"].([]any)
-
-	assert.Contains(t, transformStatements(config, "transform/node-identity"),
-		`convert_gauge_to_sum("cumulative", true) where metric.name == "container.memory.page_faults" or metric.name == "container.memory.major_page_faults"`)
-	for _, metric := range []string{"container.memory.page_faults", "container.memory.major_page_faults"} {
-		assert.Contains(t, deltas, metric)
-		assert.Contains(t, rates, metric)
-	}
-	assert.Contains(t, transformStatements(config, "transform/resource-compat"),
-		`scale_metric(40.0) where metric.name == "container.memory.page_faults" or metric.name == "container.memory.major_page_faults"`)
-
-	metrics := config.Receivers["kubeletstats"].(map[string]any)["metrics"].(map[string]any)
-	assert.Equal(t, map[string]any{"enabled": true}, metrics["container.uptime"])
-
 	statements := transformStatements(config, "transform/resource-compat")
+	kept := contractAllowlist(t, config)
 	for source, name := range map[string]string{
-		"container_network_receive_bytes_total":    "kubernetes.network.rx_bytes",
-		"container_network_transmit_bytes_total":   "kubernetes.network.tx_bytes",
-		"container_network_receive_errors_total":   "kubernetes.network.rx_errors",
-		"container_network_transmit_errors_total":  "kubernetes.network.tx_errors",
-		"container_network_receive_packets_total":  "container.net.rcvd.packets",
-		"container_network_transmit_packets_total": "container.net.sent.packets",
+		"container_network_receive_bytes_total":            "kubernetes.network.rx_bytes",
+		"container_network_transmit_bytes_total":           "kubernetes.network.tx_bytes",
+		"container_network_receive_errors_total":           "kubernetes.network.rx_errors",
+		"container_network_transmit_errors_total":          "kubernetes.network.tx_errors",
+		"container_network_receive_packets_dropped_total":  "kubernetes.network.rx_dropped",
+		"container_network_transmit_packets_dropped_total": "kubernetes.network.tx_dropped",
 	} {
 		assert.Contains(t, deltas, source)
 		assert.Contains(t, rates, source)
 		assert.Contains(t, statements, `set(metric.name, "`+name+`") where metric.name == "`+source+`"`)
-	}
-	for _, metric := range []string{"container.net.rcvd", "container.net.sent"} {
-		assert.Contains(t, deltas, metric)
-		assert.Contains(t, rates, metric)
-	}
-
-	kept := contractAllowlist(t, config)
-	for _, name := range []string{"container.memory.page_faults", "container.memory.major_page_faults", "container.uptime", "container.net.rcvd", "container.net.rcvd.packets", "container.net.sent", "container.net.sent.packets", "kubernetes.network.rx_bytes", "kubernetes.network.tx_bytes", "kubernetes.network.rx_errors", "kubernetes.network.tx_errors"} {
 		assert.True(t, kept.MatchString(name), name)
+	}
+}
+
+// The tier-2 kubelet-check copies of container rows and the low-value container rows were dropped on
+// 2026-12-11 (groups G15 and G16 of the node agent metrics contract); nothing produces them any more.
+var droppedTier2Rows = []string{
+	"kubernetes.cpu.cfs.periods", "kubernetes.cpu.cfs.throttled.periods", "kubernetes.cpu.cfs.throttled.seconds",
+	"kubernetes.cpu.system.total", "kubernetes.cpu.usage.total", "kubernetes.cpu.user.total",
+	"kubernetes.io.read_bytes", "kubernetes.io.write_bytes",
+	"kubernetes.memory.cache", "kubernetes.memory.rss", "kubernetes.memory.swap", "kubernetes.memory.sw_limit",
+	"kubernetes.memory.usage", "kubernetes.memory.usage_pct", "kubernetes.memory.working_set",
+	"container.memory.limit", "container.memory.swap", "container.memory.page_faults", "container.memory.major_page_faults",
+	"container.uptime", "container.net.rcvd", "container.net.rcvd.packets", "container.net.sent", "container.net.sent.packets",
+}
+
+func TestNodeCollectorDroppedTier2Rows(t *testing.T) {
+	resources := renderNodeCollector(t, "values/node-collector-enabled.yaml")
+	config := nodeCollectorConfigFrom(t, resources)
+	kept := contractAllowlist(t, config)
+	configData := resources.ConfigMaps[nodeCollectorName+"-config"].Data["config.yaml"]
+	for _, name := range droppedTier2Rows {
+		assert.False(t, kept.MatchString(name), name)
+		assert.NotContains(t, configData, `"`+name+`"`, name)
+	}
+	for _, source := range []string{"container_cpu_system_seconds_total", "container_cpu_user_seconds_total", "container_memory_swap", "container_spec_memory_swap_limit_bytes", "container_network_receive_packets_total", "container_network_transmit_packets_total", "k8s.container.memory_limit_utilization", "sts.container_net"} {
+		assert.NotContains(t, configData, source)
 	}
 }
 
@@ -637,37 +640,30 @@ func datapointDrops(config nodeCollectorConfig) []any {
 	return config.Processors["filter/contract"].(map[string]any)["metrics"].(map[string]any)["datapoint"].([]any)
 }
 
-// Agent V2 reads memory.max from the cgroup and sends no limit when it is unset; cAdvisor reports that as 0.
-func TestNodeCollectorNoMemoryLimitWithoutLimit(t *testing.T) {
-	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
-	assert.Contains(t, datapointDrops(config), `metric.name == "container.memory.limit" and value_double == 0.0`)
-	assert.NotContains(t, fmt.Sprint(datapointDrops(config)), "kubernetes.memory.limits")
-}
-
 // Agent V2's container check reads these from the cgroup; cAdvisor exposes the same counters. Throttled time is
 // sent in nanoseconds per second.
 func TestNodeCollectorContainerCgroupRows(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
 	statements := transformStatements(config, "transform/resource-compat")
-	for _, row := range [][3]string{
-		{"container.cpu.elapsed.periods", "kubernetes.cpu.cfs.periods", "container_cpu_cfs_periods_total"},
-		{"container.cpu.throttled.periods", "kubernetes.cpu.cfs.throttled.periods", "container_cpu_cfs_throttled_periods_total"},
-		{"container.cpu.throttled", "kubernetes.cpu.cfs.throttled.seconds", "container_cpu_cfs_throttled_seconds_total"},
+	for name, source := range map[string]string{
+		"container.cpu.elapsed.periods":   "container_cpu_cfs_periods_total",
+		"container.cpu.throttled.periods": "container_cpu_cfs_throttled_periods_total",
+		"container.cpu.throttled":         "container_cpu_cfs_throttled_seconds_total",
+		"container.memory.cache":          "container_memory_cache",
+		"container.io.read":               "container_fs_reads_bytes_total",
+		"container.io.write":              "container_fs_writes_bytes_total",
 	} {
-		copyAt := indexOf(statements, any(`copy_metric(name="`+row[0]+`") where metric.name == "`+row[1]+`"`))
-		require.GreaterOrEqual(t, copyAt, 0, row[0])
-		renameAt := indexOf(statements, any(`set(metric.name, "`+row[1]+`") where metric.name == "`+row[2]+`"`))
-		require.GreaterOrEqual(t, renameAt, 0, row[1])
-		assert.Less(t, renameAt, copyAt, row[0])
+		assert.Contains(t, statements, `set(metric.name, "`+name+`") where metric.name == "`+source+`"`)
 	}
-	assert.Less(t, indexOf(statements, `copy_metric(name="container.cpu.throttled") where metric.name == "kubernetes.cpu.cfs.throttled.seconds"`),
-		indexOf(statements, `scale_metric(1000000000.0) where metric.name == "container.cpu.throttled"`))
+	rename := indexOf(statements, `set(metric.name, "container.cpu.throttled") where metric.name == "container_cpu_cfs_throttled_seconds_total"`)
+	require.GreaterOrEqual(t, rename, 0)
+	assert.Less(t, rename, indexOf(statements, `scale_metric(1000000000.0) where metric.name == "container.cpu.throttled"`))
 	assert.Contains(t, statements, `set(metric.name, "container.memory.kernel") where metric.name == "container_memory_kernel_usage"`)
 	assert.Contains(t, statements, `set(metric.name, "container.pid.thread_count") where metric.name == "container_threads"`)
 	assert.Contains(t, datapointDrops(config), `metric.name == "container.memory.kernel" and value_double == 0.0`)
 
 	kept := contractAllowlist(t, config)
-	for _, name := range []string{"container.cpu.elapsed.periods", "container.cpu.throttled", "container.cpu.throttled.periods", "container.memory.kernel", "container.pid.thread_count"} {
+	for _, name := range []string{"container.cpu.elapsed.periods", "container.cpu.throttled", "container.cpu.throttled.periods", "container.memory.cache", "container.memory.kernel", "container.io.read", "container.io.write", "container.pid.thread_count"} {
 		assert.True(t, kept.MatchString(name), name)
 	}
 	rules := relabelRules(nodeCollectorScrapes(config)["prometheus/cadvisor"])
@@ -740,34 +736,12 @@ func TestNodeCollectorNoNetworkForHostNetworkPods(t *testing.T) {
 	extract := config.Processors["k8sattributes"].(map[string]any)["extract"].(map[string]any)["metadata"]
 	assert.Contains(t, extract, "k8s.pod.ip")
 	assert.Contains(t, transformStatements(config, "transform/resource-compat"),
-		`set(attributes["sts.host_network"], true) where IsMatch(metric.name, "^(kubernetes[.]network[.]|container[.]net[.])") and resource.attributes["k8s.pod.ip"] == "${env:KUBE_NODE_IP}"`)
+		`set(attributes["sts.host_network"], true) where IsMatch(metric.name, "^kubernetes[.]network[.]") and resource.attributes["k8s.pod.ip"] == "${env:KUBE_NODE_IP}"`)
 	assert.Contains(t, datapointDrops(config), `attributes["sts.host_network"] == true`)
 	assert.Contains(t, transformStatements(config, "transform/self-metrics"), `delete_key(attributes, "k8s.pod.ip")`)
 	for _, statement := range transformStatements(config, "transform/agent-v2-labels") {
 		if strings.HasPrefix(statement.(string), "keep_keys(") {
 			assert.NotContains(t, statement, `"k8s.pod.ip"`)
-		}
-	}
-}
-
-// Agent V2's container check reports a Pod's network with the container's tags when the Pod has one container, and
-// with the Pod's tags otherwise; its kubelet check reports kubernetes.network.* per Pod.
-func TestNodeCollectorContainerNetworkPerContainer(t *testing.T) {
-	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
-	statements := transformStatements(config, "transform/scrape-pod")
-	marker := `set(attributes["sts.container_net"], true) where metric.name == "container.net.rcvd" or metric.name == "container.net.sent" or metric.name == "container_network_receive_packets_total" or metric.name == "container_network_transmit_packets_total"`
-	for _, statement := range []string{
-		`copy_metric(name="container.net.rcvd") where metric.name == "container_network_receive_bytes_total"`,
-		`copy_metric(name="container.net.sent") where metric.name == "container_network_transmit_bytes_total"`,
-	} {
-		assert.Less(t, indexOf(statements, any(statement)), indexOf(statements, any(marker)))
-		assert.GreaterOrEqual(t, indexOf(statements, any(statement)), 0)
-	}
-	assert.NotContains(t, fmt.Sprint(transformStatements(config, "transform/resource-compat")), `copy_metric(name="container.net.`)
-	assert.Contains(t, config.Processors["groupbyattrs/pod"].(map[string]any)["keys"], "sts.container_net")
-	for _, statement := range transformStatements(config, "transform/agent-v2-labels") {
-		if strings.HasPrefix(statement.(string), "keep_keys(") {
-			assert.NotContains(t, statement, `"sts.container_net"`)
 		}
 	}
 }
@@ -865,7 +839,7 @@ func TestNodeCollectorHostSeriesWithoutCluster(t *testing.T) {
 		"kubernetes.kubelet.volume.stats.used_bytes", "kubernetes.kubelet.volume.stats.inodes",
 		"kubernetes.kubelet.container.log_filesystem.used_bytes",
 		"kubernetes.liveness_probe.success.total", "kubernetes.readiness_probe.failure.total",
-		"kubernetes.cpu.usage.total", "kubernetes.memory.usage", "kubernetes.network.rx_bytes",
+		"kubernetes.memory.limits", "container.memory.usage", "kubernetes.network.rx_bytes",
 		"container.cpu.usage", "kubernetes.ephemeral_storage.usage", "kubernetes.kubeletX",
 	} {
 		assert.False(t, host.MatchString(name), name)
@@ -952,7 +926,7 @@ func TestNodeCollectorPodLevelResourcesWithoutContainer(t *testing.T) {
 	processors := config.Service.Pipelines["metrics/native"].Processors
 	assert.Less(t, indexOf(processors, "transform/pod-level"), indexOf(processors, "k8sattributes"))
 	assert.Contains(t, transformStatements(config, "transform/pod-level"),
-		`set(attributes["sts.pod_level"], true) where (attributes["k8s.pod.uid"] != nil or attributes["k8s.pod.name"] != nil) and attributes["k8s.container.name"] == nil and attributes["sts.container_net"] == nil`)
+		`set(attributes["sts.pod_level"], true) where (attributes["k8s.pod.uid"] != nil or attributes["k8s.pod.name"] != nil) and attributes["k8s.container.name"] == nil`)
 	statements := transformStatements(config, "transform/agent-v2-labels")
 	for _, attribute := range []string{"k8s.container.name", "container.id", "container.image.name", "container.image.tags", "container.image.repo_digests"} {
 		assert.Contains(t, statements, `delete_key(attributes, "`+attribute+`") where attributes["sts.pod_level"] == true`)
@@ -984,7 +958,7 @@ func TestNodeCollectorScrapedSeriesEnrichedPerPod(t *testing.T) {
 
 	groupByAttrs, ok := config.Processors["groupbyattrs/pod"].(map[string]any)
 	require.True(t, ok)
-	assert.Equal(t, []any{"k8s.namespace.name", "k8s.pod.name", "k8s.container.name", "sts.container_net"}, groupByAttrs["keys"])
+	assert.Equal(t, []any{"k8s.namespace.name", "k8s.pod.name", "k8s.container.name"}, groupByAttrs["keys"])
 
 	k8sAttributes := config.Processors["k8sattributes"].(map[string]any)
 	assert.Contains(t, k8sAttributes["pod_association"], map[string]any{"sources": []any{
