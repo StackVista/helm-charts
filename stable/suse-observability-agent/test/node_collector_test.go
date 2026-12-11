@@ -372,11 +372,10 @@ func TestNodeCollectorKubeletHistogramSums(t *testing.T) {
 	statements := config.Processors["transform/resource-compat"].(map[string]any)["metric_statements"].([]any)[0].(map[string]any)["statements"].([]any)
 	// Agent V2 reports histogram sums in microseconds.
 	for source, name := range map[string]string{
-		"kubelet_network_plugin_operations_duration_seconds_sum": "kubernetes.kubelet.network_plugin.latency.sum",
-		"kubelet_pod_start_duration_seconds_sum":                 "kubernetes.kubelet.pod.start.duration.sum",
-		"kubelet_pod_worker_duration_seconds_sum":                "kubernetes.kubelet.pod.worker.duration.sum",
-		"kubelet_pod_worker_start_duration_seconds_sum":          "kubernetes.kubelet.pod.worker.start.duration.sum",
-		"kubelet_runtime_operations_duration_seconds_sum":        "kubernetes.kubelet.runtime.operations.duration.sum",
+		"kubelet_pod_start_duration_seconds_sum":          "kubernetes.kubelet.pod.start.duration.sum",
+		"kubelet_pod_worker_duration_seconds_sum":         "kubernetes.kubelet.pod.worker.duration.sum",
+		"kubelet_pod_worker_start_duration_seconds_sum":   "kubernetes.kubelet.pod.worker.start.duration.sum",
+		"kubelet_runtime_operations_duration_seconds_sum": "kubernetes.kubelet.runtime.operations.duration.sum",
 	} {
 		assert.Equal(t, name, renames[source], source)
 		assert.Contains(t, statements, `scale_metric(1000000.0) where metric.name == "`+name+`"`)
@@ -398,11 +397,10 @@ func TestNodeCollectorKubeletHistogramBuckets(t *testing.T) {
 	}
 	byBound := []string{"__name__", "le"}
 	for source, name := range map[string]string{
-		"kubelet_network_plugin_operations_duration_seconds": "kubernetes.kubelet.network_plugin.latency.count",
-		"kubelet_pod_start_duration_seconds":                 "kubernetes.kubelet.pod.start.duration.count",
-		"kubelet_pod_worker_duration_seconds":                "kubernetes.kubelet.pod.worker.duration.count",
-		"kubelet_pod_worker_start_duration_seconds":          "kubernetes.kubelet.pod.worker.start.duration.count",
-		"kubelet_runtime_operations_duration_seconds":        "kubernetes.kubelet.runtime.operations.duration.count",
+		"kubelet_pod_start_duration_seconds":          "kubernetes.kubelet.pod.start.duration.count",
+		"kubelet_pod_worker_duration_seconds":         "kubernetes.kubelet.pod.worker.duration.count",
+		"kubelet_pod_worker_start_duration_seconds":   "kubernetes.kubelet.pod.worker.start.duration.count",
+		"kubelet_runtime_operations_duration_seconds": "kubernetes.kubelet.runtime.operations.duration.count",
 	} {
 		assert.Equal(t, name, renames[source+"_(count|bucket)"], source)
 		assert.True(t, relabelDrops(t, rules, byBound, source+"_bucket", "+Inf"), source)
@@ -628,6 +626,22 @@ func TestNodeCollectorDroppedTier2Rows(t *testing.T) {
 	}
 }
 
+// The kubelet dropped its network plugin metrics with dockershim, and the hostmetrics network and processes
+// scrapers feed no row, so none of them is collected.
+func TestNodeCollectorNeverSentRows(t *testing.T) {
+	resources := renderNodeCollector(t, "values/node-collector-enabled.yaml")
+	config := nodeCollectorConfigFrom(t, resources)
+	configData := resources.ConfigMaps[nodeCollectorName+"-config"].Data["config.yaml"]
+	kept := contractAllowlist(t, config)
+	for _, name := range []string{"kubernetes.kubelet.network_plugin.latency.count", "kubernetes.kubelet.network_plugin.latency.sum"} {
+		assert.False(t, kept.MatchString(name), name)
+	}
+	assert.NotContains(t, configData, "network_plugin")
+	scrapers := config.Receivers["hostmetrics"].(map[string]any)["scrapers"].(map[string]any)
+	assert.NotContains(t, scrapers, "network")
+	assert.NotContains(t, scrapers, "processes")
+}
+
 func contractAllowlist(t *testing.T, config nodeCollectorConfig) *regexp.Regexp {
 	conditions := config.Processors["filter/contract"].(map[string]any)["metrics"].(map[string]any)["metric"].([]any)
 	require.Len(t, conditions, 1)
@@ -829,7 +843,7 @@ func TestNodeCollectorHostSeriesWithoutCluster(t *testing.T) {
 		"kubernetes.kubelet.runtime.operations", "kubernetes.kubelet.runtime.errors",
 		"kubernetes.kubelet.runtime.operations.duration.count", "kubernetes.kubelet.runtime.operations.duration.sum",
 		"kubernetes.kubelet.pod.start.duration.count", "kubernetes.kubelet.pod.worker.duration.sum",
-		"kubernetes.kubelet.pod.worker.start.duration.count", "kubernetes.kubelet.network_plugin.latency.count",
+		"kubernetes.kubelet.pod.worker.start.duration.count",
 		"kubernetes.slis.kubernetes_healthcheck", "kubernetes.slis.kubernetes_healthchecks_total",
 	} {
 		assert.True(t, kept.MatchString(name), name)
@@ -1083,7 +1097,6 @@ var nodeCollectorTier2 = map[string][]string{
 		"kubernetes.ephemeral-storage.requests", "kubernetes.ephemeral_storage.usage",
 		"kubernetes.kubelet.container.log_filesystem.used_bytes", "kubernetes.kubelet.cpu_manager.pinning_errors_total",
 		"kubernetes.kubelet.cpu_manager.pinning_requests_total", "kubernetes.kubelet.evictions",
-		"kubernetes.kubelet.network_plugin.latency.count", "kubernetes.kubelet.network_plugin.latency.sum",
 		"kubernetes.kubelet.pleg.discard_events", "kubernetes.kubelet.pleg.last_seen",
 		"kubernetes.kubelet.pod.start.duration.count", "kubernetes.kubelet.pod.start.duration.sum",
 		"kubernetes.kubelet.pod.worker.duration.count", "kubernetes.kubelet.pod.worker.duration.sum",

@@ -60,8 +60,6 @@
     "kubernetes.kubelet.cpu_manager.pinning_errors_total"
     "kubernetes.kubelet.cpu_manager.pinning_requests_total"
     "kubernetes.kubelet.evictions"
-    "kubernetes.kubelet.network_plugin.latency.count"
-    "kubernetes.kubelet.network_plugin.latency.sum"
     "kubernetes.kubelet.pleg.discard_events"
     "kubernetes.kubelet.pleg.last_seen"
     "kubernetes.kubelet.pod.start.duration.count"
@@ -125,7 +123,7 @@
 {{- $disabledPattern = append $disabledPattern (replace "." "[.]" .) }}
 {{- end }}
 {{- /* Agent V2's host-level series: hostmetrics, kubelet /metrics without its Pod and volume series, and SLIs. */}}
-{{- $hostSeriesPattern := "^(system|kubernetes[.]slis|kubernetes[.]kubelet[.](cpu_manager|evictions|network_plugin|pleg|pod|runtime))([.]|$)" }}
+{{- $hostSeriesPattern := "^(system|kubernetes[.]slis|kubernetes[.]kubelet[.](cpu_manager|evictions|pleg|pod|runtime))([.]|$)" }}
 {{- /* Resource attributes stored as labels: Agent V2's tags plus the cluster collector's k8s semantic conventions. Anything else a receiver adds is dropped, so new attributes cannot change series identity. */}}
 {{- $resourceLabels := list
   "cluster_name" "sts_host" "interval" "namespace" "pod_name" "container" "display_container_name"
@@ -226,10 +224,10 @@ data:
               metric_relabel_configs:
                 # Agent V2 sends each finite bucket as a .count series with its upper_bound, and the total count with upper_bound none.
                 - source_labels: [__name__, le]
-                  regex: kubelet_(network_plugin_operations|pod_start|pod_worker|pod_worker_start|runtime_operations)_duration_seconds_bucket;.*Inf.*
+                  regex: kubelet_(pod_start|pod_worker|pod_worker_start|runtime_operations)_duration_seconds_bucket;.*Inf.*
                   action: drop
                 - source_labels: [__name__]
-                  regex: kubelet_(network_plugin_operations|pod_start|pod_worker|pod_worker_start|runtime_operations)_duration_seconds_count
+                  regex: kubelet_(pod_start|pod_worker|pod_worker_start|runtime_operations)_duration_seconds_count
                   target_label: upper_bound
                   replacement: none
                 - source_labels: [__name__]
@@ -248,10 +246,6 @@ data:
                   regex: kubelet_evictions
                   target_label: __name__
                   replacement: kubernetes.kubelet.evictions
-                - source_labels: [__name__]
-                  regex: kubelet_network_plugin_operations_duration_seconds_(count|bucket)
-                  target_label: __name__
-                  replacement: kubernetes.kubelet.network_plugin.latency.count
                 - source_labels: [__name__]
                   regex: kubelet_pleg_discard_events
                   target_label: __name__
@@ -284,10 +278,6 @@ data:
                   regex: kubelet_runtime_operations_duration_seconds_(count|bucket)
                   target_label: __name__
                   replacement: kubernetes.kubelet.runtime.operations.duration.count
-                - source_labels: [__name__]
-                  regex: kubelet_network_plugin_operations_duration_seconds_sum
-                  target_label: __name__
-                  replacement: kubernetes.kubelet.network_plugin.latency.sum
                 - source_labels: [__name__]
                   regex: kubelet_pod_start_duration_seconds_sum
                   target_label: __name__
@@ -473,9 +463,7 @@ data:
                 enabled: true
               system.linux.memory.available:
                 enabled: true
-          network:
           paging:
-          processes:
 {{- if $enabled.uptime }}
           system:
 {{- end }}
@@ -591,7 +579,6 @@ data:
               - scale_metric(1000000000.0) where metric.name == "container.cpu.usage"
               # Agent V2's kubelet check runs every 40 seconds and sends these counters as monotonic counts.
               - scale_metric(40.0) where IsMatch(metric.name, "^kubernetes[.]kubelet[.](evictions|pleg[.]discard_events|cpu_manager[.]pinning_(errors|requests)_total)$")
-              - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.network_plugin.latency.sum"
               - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.pod.start.duration.sum"
               - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.pod.worker.duration.sum"
               - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.pod.worker.start.duration.sum"
