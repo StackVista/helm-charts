@@ -83,9 +83,11 @@
     "kubernetes.go_goroutines"
     "kubernetes.go_threads"
     "kubernetes.kubelet.container.log_filesystem.used_bytes"
+    "kubernetes.kubelet.cpu.usage"
     "kubernetes.kubelet.cpu_manager.pinning_errors_total"
     "kubernetes.kubelet.cpu_manager.pinning_requests_total"
     "kubernetes.kubelet.evictions"
+    "kubernetes.kubelet.memory.usage"
     "kubernetes.kubelet.pleg.discard_events"
     "kubernetes.kubelet.pleg.last_seen"
     "kubernetes.kubelet.pleg.relist_duration.count"
@@ -112,6 +114,7 @@
     "kubernetes.network.tx_bytes"
     "kubernetes.network.tx_dropped"
     "kubernetes.network.tx_errors"
+    "kubernetes.node.filesystem.usage"
     "kubernetes.pod.resize.pending"
     "kubernetes.pod.terminating.duration"
     "kubernetes.pods.expired"
@@ -122,6 +125,8 @@
     "kubernetes.rest.client.latency.count"
     "kubernetes.rest.client.latency.sum"
     "kubernetes.rest.client.requests"
+    "kubernetes.runtime.cpu.usage"
+    "kubernetes.runtime.memory.usage"
     "kubernetes.slis.kubernetes_healthcheck"
     "kubernetes.slis.kubernetes_healthchecks_total"
     "kubernetes.startup_probe.failure.total"
@@ -158,7 +163,7 @@
 {{- $disabledPattern = append $disabledPattern (replace "." "[.]" .) }}
 {{- end }}
 {{- /* Agent V2's host-level series: hostmetrics, kubelet /metrics without its Pod and volume series, and SLIs. */}}
-{{- $hostSeriesPattern := "^(system|kubernetes[.](slis|apiserver|rest|go_threads|go_goroutines)|kubernetes[.]kubelet[.](cpu_manager|evictions|pleg|pod|runtime))([.]|$)" }}
+{{- $hostSeriesPattern := "^(system|kubernetes[.](slis|apiserver|rest|go_threads|go_goroutines|node|runtime)|kubernetes[.]kubelet[.](cpu|memory|cpu_manager|evictions|pleg|pod|runtime))([.]|$)" }}
 {{- /* Resource attributes stored as labels: Agent V2's tags plus the cluster collector's k8s semantic conventions. Anything else a receiver adds is dropped, so new attributes cannot change series identity. */}}
 {{- $resourceLabels := list
   "cluster_name" "sts_host" "interval" "namespace" "pod_name" "container" "display_container_name"
@@ -201,6 +206,12 @@ data:
         metrics:
           k8s.pod.volume.usage:
             enabled: true
+{{- if $enabled.kubelet }}
+          k8s.node.system_container.cpu.usage:
+            enabled: true
+          k8s.node.system_container.memory.usage:
+            enabled: true
+{{- end }}
 
       kubeletpodspec:
         collection_interval: {{ .Values.otel.nodeCollector.collectionInterval }}
@@ -674,6 +685,13 @@ data:
               - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.pod.worker.start.duration.sum"
               - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.runtime.operations.duration.sum"
               - set(metric.name, "kubernetes.ephemeral_storage.usage") where metric.name == "k8s.pod.filesystem.usage"
+              - set(metric.name, "kubernetes.node.filesystem.usage") where metric.name == "k8s.node.filesystem.usage"
+              # Agent V2 reports the kubelet and runtime system containers, CPU in nanocores.
+              - set(metric.name, "kubernetes.kubelet.cpu.usage") where metric.name == "k8s.node.system_container.cpu.usage" and resource.attributes["k8s.node.system_container.name"] == "kubelet"
+              - set(metric.name, "kubernetes.runtime.cpu.usage") where metric.name == "k8s.node.system_container.cpu.usage" and resource.attributes["k8s.node.system_container.name"] == "runtime"
+              - set(metric.name, "kubernetes.kubelet.memory.usage") where metric.name == "k8s.node.system_container.memory.usage" and resource.attributes["k8s.node.system_container.name"] == "kubelet"
+              - set(metric.name, "kubernetes.runtime.memory.usage") where metric.name == "k8s.node.system_container.memory.usage" and resource.attributes["k8s.node.system_container.name"] == "runtime"
+              - scale_metric(1000000000.0) where IsMatch(metric.name, "^kubernetes[.](kubelet|runtime)[.]cpu[.]usage$")
               # Agent V2 tags a PVC's volume stats with the tags of a Pod that mounts it.
               - set(metric.name, "kubernetes.kubelet.volume.stats.available_bytes") where metric.name == "k8s.volume.available" and resource.attributes["k8s.persistentvolumeclaim.name"] != nil
               - set(metric.name, "kubernetes.kubelet.volume.stats.capacity_bytes") where metric.name == "k8s.volume.capacity" and resource.attributes["k8s.persistentvolumeclaim.name"] != nil

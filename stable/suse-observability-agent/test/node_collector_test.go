@@ -328,7 +328,36 @@ func TestNodeCollectorTolerationsMatchNodeAgent(t *testing.T) {
 func TestNodeCollectorOptInMetrics(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
 	metrics := config.Receivers["kubeletstats"].(map[string]any)["metrics"].(map[string]any)
-	assert.Equal(t, map[string]any{"k8s.pod.volume.usage": map[string]any{"enabled": true}}, metrics)
+	assert.Equal(t, map[string]any{
+		"k8s.pod.volume.usage":                   map[string]any{"enabled": true},
+		"k8s.node.system_container.cpu.usage":    map[string]any{"enabled": true},
+		"k8s.node.system_container.memory.usage": map[string]any{"enabled": true},
+	}, metrics)
+}
+
+// Agent V2's kubelet check reports the kubelet and runtime system containers from the stats summary, CPU in
+// nanocores, and the node filesystem's used bytes, all without Pod tags.
+func TestNodeCollectorKubeletSystemContainers(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	statements := transformStatements(config, "transform/resource-compat")
+	scale := indexOf(statements, any(`scale_metric(1000000000.0) where IsMatch(metric.name, "^kubernetes[.](kubelet|runtime)[.]cpu[.]usage$")`))
+	require.GreaterOrEqual(t, scale, 0)
+	for _, container := range []string{"kubelet", "runtime"} {
+		cpu := indexOf(statements, any(`set(metric.name, "kubernetes.`+container+`.cpu.usage") where metric.name == "k8s.node.system_container.cpu.usage" and resource.attributes["k8s.node.system_container.name"] == "`+container+`"`))
+		require.GreaterOrEqual(t, cpu, 0, container)
+		assert.Less(t, cpu, scale, container)
+		assert.Contains(t, statements, `set(metric.name, "kubernetes.`+container+`.memory.usage") where metric.name == "k8s.node.system_container.memory.usage" and resource.attributes["k8s.node.system_container.name"] == "`+container+`"`)
+	}
+	assert.Contains(t, statements, `set(metric.name, "kubernetes.node.filesystem.usage") where metric.name == "k8s.node.filesystem.usage"`)
+	kept := contractAllowlist(t, config)
+	host := hostSeriesPattern(t, config)
+	for _, name := range []string{"kubernetes.kubelet.cpu.usage", "kubernetes.kubelet.memory.usage", "kubernetes.runtime.cpu.usage", "kubernetes.runtime.memory.usage", "kubernetes.node.filesystem.usage"} {
+		assert.True(t, kept.MatchString(name), name)
+		assert.True(t, host.MatchString(name), name)
+	}
+	for _, name := range []string{"k8s.node.system_container.cpu.usage", "kubernetes.node.filesystem.usage_pct", "kubernetes.node.image.filesystem.usage", "kubernetes.kubelet.memory.rss"} {
+		assert.False(t, kept.MatchString(name), name)
+	}
 }
 
 // Agent V2 reports ephemeral storage per pod, from the kubelet summary's pod EphemeralStorage, which is what
@@ -1359,6 +1388,8 @@ var nodeCollectorTier2 = map[string][]string{
 		"kubernetes.network.rx_bytes", "kubernetes.network.rx_dropped",
 		"kubernetes.network.rx_errors", "kubernetes.network.tx_bytes",
 		"kubernetes.network.tx_dropped", "kubernetes.network.tx_errors",
+		"kubernetes.kubelet.cpu.usage", "kubernetes.kubelet.memory.usage", "kubernetes.runtime.cpu.usage",
+		"kubernetes.runtime.memory.usage", "kubernetes.node.filesystem.usage",
 		"kubernetes.pod.resize.pending", "kubernetes.pod.terminating.duration",
 		"kubernetes.pods.expired", "kubernetes.pods.running",
 		"kubernetes.readiness_probe.failure.total", "kubernetes.readiness_probe.success.total",
@@ -1466,6 +1497,7 @@ func TestNodeCollectorMetricGroupsAllDisabled(t *testing.T) {
 		assert.NotContains(t, config.Receivers, receiver)
 	}
 	assert.Contains(t, config.Receivers, "kubeletpodspec")
+	assert.Equal(t, map[string]any{"k8s.pod.volume.usage": map[string]any{"enabled": true}}, config.Receivers["kubeletstats"].(map[string]any)["metrics"])
 	scrapers := config.Receivers["hostmetrics"].(map[string]any)["scrapers"].(map[string]any)
 	assert.NotContains(t, scrapers, "filesystem")
 	assert.NotContains(t, scrapers, "system")
