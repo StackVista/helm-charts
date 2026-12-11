@@ -999,7 +999,7 @@ otel:
         # otel.nodeCollector.metrics.kubelet.enabled -- Send the kubelet check's metrics that no shipped content uses: Pod network and ephemeral storage, PVC free inodes, kubelet internals (PLEG, evictions, Pod start and worker latency, runtime operations), probe results, SLIs, container states and Pod counts. Disabling the group turns off the kubelet /metrics, /metrics/probes and /metrics/slis scrapes.
         enabled: true
       uptime:
-        # otel.nodeCollector.metrics.uptime.enabled -- Send the uptime check's metric. None is produced yet; disabling the group turns off the hostmetrics system scraper.
+        # otel.nodeCollector.metrics.uptime.enabled -- Send the uptime check's metric, the host uptime. Disabling the group turns off the hostmetrics system scraper.
         enabled: true
 
     # otel.nodeCollector.useHostNetwork -- Run the collector in the host network namespace.

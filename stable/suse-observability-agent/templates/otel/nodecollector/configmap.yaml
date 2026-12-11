@@ -111,7 +111,9 @@
     "kubernetes.startup_probe.success.total"
     "kubernetes.startup_probe.unknown.total"
   )
-  "uptime" (list)
+  "uptime" (list
+    "system.uptime"
+  )
 }}
 {{- $groups := .Values.otel.nodeCollector.metrics | default dict }}
 {{- range $group, $_ := $groups }}

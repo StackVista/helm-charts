@@ -740,7 +740,7 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | otel.nodeCollector.metrics.disk.enabled | bool | `true` | Send the disk check's metrics that no shipped content uses: filesystem space and inodes per device. Disabling the group turns off the hostmetrics filesystem scraper. |
 | otel.nodeCollector.metrics.io.enabled | bool | `true` | Send the io check's metrics that no shipped content uses: IOPS, utilisation and queue size per device. |
 | otel.nodeCollector.metrics.kubelet.enabled | bool | `true` | Send the kubelet check's metrics that no shipped content uses: Pod network and ephemeral storage, PVC free inodes, kubelet internals (PLEG, evictions, Pod start and worker latency, runtime operations), probe results, SLIs, container states and Pod counts. Disabling the group turns off the kubelet /metrics, /metrics/probes and /metrics/slis scrapes. |
-| otel.nodeCollector.metrics.uptime.enabled | bool | `true` | Send the uptime check's metric. None is produced yet; disabling the group turns off the hostmetrics system scraper. |
+| otel.nodeCollector.metrics.uptime.enabled | bool | `true` | Send the uptime check's metric, the host uptime. Disabling the group turns off the hostmetrics system scraper. |
 | otel.nodeCollector.nodeSelector | object | `{"kubernetes.io/os":"linux"}` | Node labels for pod assignment. |
 | otel.nodeCollector.podAnnotations | object | `{}` | Additional annotations for node collector pods. |
 | otel.nodeCollector.podLabels | object | `{}` | Additional labels for node collector pods. |

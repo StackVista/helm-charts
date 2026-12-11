@@ -456,7 +456,7 @@ func TestNodeCollectorContractAllowlist(t *testing.T) {
 	for _, name := range []string{"container.cpu.usage", "kubernetes.memory.limits", "kubernetes.kubelet.evictions", "kubernetes.kubelet.pod.start.duration.sum", "kubernetes.liveness_probe.failure.total", "container.memory.working_set"} {
 		assert.True(t, kept.MatchString(name), name)
 	}
-	for _, name := range []string{"container.filesystem.usage", "container.cpu.time", "k8s.pod.cpu.usage", "system.uptime", "system.cpu.time", "container_cpu_usage_seconds_total", "kubelet_pod_start_duration_seconds_sum", "kubernetesXcpuXusageXtotal"} {
+	for _, name := range []string{"container.filesystem.usage", "container.cpu.time", "k8s.pod.cpu.usage", "system.cpu.time", "container_cpu_usage_seconds_total", "kubelet_pod_start_duration_seconds_sum", "kubernetesXcpuXusageXtotal"} {
 		assert.False(t, kept.MatchString(name), name)
 	}
 }
@@ -943,6 +943,15 @@ func TestNodeCollectorIORows(t *testing.T) {
 	}
 }
 
+// Agent V2's uptime check and the hostmetrics system scraper both send whole seconds since boot as system.uptime.
+func TestNodeCollectorUptime(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	assert.Contains(t, config.Receivers["hostmetrics"].(map[string]any)["scrapers"], "system")
+	assert.True(t, contractAllowlist(t, config).MatchString("system.uptime"))
+	assert.True(t, hostSeriesPattern(t, config).MatchString("system.uptime"))
+	assert.NotContains(t, fmt.Sprint(transformStatements(config, "transform/resource-compat")), "system.uptime")
+}
+
 func hostSeriesPattern(t *testing.T, config nodeCollectorConfig) *regexp.Regexp {
 	statement := regexp.MustCompile(`^delete_key\(resource\.attributes, "(cluster_name|k8s\.cluster\.name)"\) where IsMatch\(metric\.name, "(.+)"\)$`)
 	patterns := map[string]string{}
@@ -1248,7 +1257,9 @@ var nodeCollectorTier2 = map[string][]string{
 		"kubernetes.slis.kubernetes_healthchecks_total", "kubernetes.startup_probe.failure.total",
 		"kubernetes.startup_probe.success.total", "kubernetes.startup_probe.unknown.total",
 	},
-	"uptime": {},
+	"uptime": {
+		"system.uptime",
+	},
 }
 
 func renderNodeCollectorGroups(t *testing.T, disabled ...string) (nodeCollectorConfig, string) {
