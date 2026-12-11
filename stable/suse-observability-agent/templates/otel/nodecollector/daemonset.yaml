@@ -91,6 +91,8 @@ spec:
             valueFrom:
               fieldRef:
                 fieldPath: metadata.uid
+          - name: HOST_DEV
+            value: /dev
           - name: SKIP_SSL_VALIDATION
             value: {{ or .Values.global.skipSslValidation .Values.otel.nodeCollector.skipSslValidation | quote }}
           {{- with include "stackstate-k8s-agent.nodeCollector.memoryMiB" . }}

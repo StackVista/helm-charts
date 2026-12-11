@@ -832,6 +832,66 @@ func TestNodeCollectorCPUStolen(t *testing.T) {
 	assert.True(t, hostSeriesPattern(t, config).MatchString("system.cpu.stolen"))
 }
 
+// Agent V2's disk check reports each partition by device, in KiB, with utilisation in percent and in_use as a
+// fraction, and skips inode rows for filesystems that have no inodes.
+func TestNodeCollectorDiskRows(t *testing.T) {
+	resources := renderNodeCollector(t, "values/node-collector-enabled.yaml")
+	config := nodeCollectorConfigFrom(t, resources)
+	filesystem := config.Receivers["hostmetrics"].(map[string]any)["scrapers"].(map[string]any)["filesystem"].(map[string]any)
+	assert.Equal(t, map[string]any{"system.filesystem.utilization": map[string]any{"enabled": true}}, filesystem["metrics"])
+	assert.NotContains(t, filesystem, "include_virtual_filesystems")
+	// gopsutil resolves /dev/mapper names through HOST_DEV; the node agent's container has no /dev/mapper.
+	assert.Contains(t, resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0].Env, corev1.EnvVar{Name: "HOST_DEV", Value: "/dev"})
+
+	statements := transformStatements(config, "transform/resource-compat")
+	disk := `"^system[.](disk[.](total|used|free|utilized|in_use)|fs[.]inodes[.](total|used|free))$"`
+	counts := `"^system[.](disk|fs[.]inodes)[.](total|used|free)$"`
+	ordered := []string{
+		`copy_metric(name="system.disk.total") where metric.name == "system.filesystem.usage"`,
+		`copy_metric(name="system.disk.in_use") where metric.name == "system.filesystem.utilization"`,
+		`copy_metric(name="system.fs.inodes.free") where metric.name == "system.filesystem.inodes.usage"`,
+		`set(value_double, Double(value_int)) where IsMatch(metric.name, ` + counts + `)`,
+		`set(value_double, -1.0e18) where IsMatch(metric.name, "^system[.]fs[.]inodes[.]") and attributes["state"] == "used" and value_double == 0.0`,
+		`set(value_double, 0.0) where metric.name == "system.fs.inodes.free" and attributes["state"] != "free" and value_double >= 0.0`,
+		`replace_pattern(attributes["device_name"], "^.*/", "") where IsMatch(metric.name, ` + disk + `)`,
+		`aggregate_on_attributes("sum", ["device", "device_name", "mountpoint"]) where IsMatch(metric.name, ` + counts + `)`,
+		`aggregate_on_attributes("max", ["device", "device_name"]) where IsMatch(metric.name, ` + disk + `)`,
+		`scale_metric(0.0009765625) where IsMatch(metric.name, "^system[.]disk[.](total|used|free)$")`,
+	}
+	for i, statement := range ordered {
+		at := indexOf(statements, any(statement))
+		require.GreaterOrEqual(t, at, 0, statement)
+		if i > 0 {
+			assert.Less(t, indexOf(statements, any(ordered[i-1])), at, statement)
+		}
+	}
+	for _, statement := range []string{
+		`copy_metric(name="system.disk.used") where metric.name == "system.filesystem.usage"`,
+		`copy_metric(name="system.disk.free") where metric.name == "system.filesystem.usage"`,
+		`copy_metric(name="system.disk.utilized") where metric.name == "system.filesystem.utilization"`,
+		`copy_metric(name="system.fs.inodes.total") where metric.name == "system.filesystem.inodes.usage"`,
+		`copy_metric(name="system.fs.inodes.used") where metric.name == "system.filesystem.inodes.usage"`,
+		`set(value_double, 0.0) where metric.name == "system.disk.used" and attributes["state"] != "used"`,
+		`set(value_double, 0.0) where metric.name == "system.disk.free" and attributes["state"] != "free"`,
+		`set(value_double, 0.0) where metric.name == "system.fs.inodes.used" and attributes["state"] != "used"`,
+		`scale_metric(100.0) where metric.name == "system.disk.utilized"`,
+	} {
+		assert.Contains(t, statements, statement)
+	}
+	assert.NotContains(t, statements, `set(value_double, 0.0) where metric.name == "system.disk.total" and attributes["state"] != "used"`)
+	assert.Contains(t, datapointDrops(config), `IsMatch(metric.name, "^system[.]fs[.]inodes[.]") and value_double < 0.0`)
+
+	kept := contractAllowlist(t, config)
+	host := hostSeriesPattern(t, config)
+	for _, name := range nodeCollectorTier2["disk"] {
+		assert.True(t, kept.MatchString(name), name)
+		assert.True(t, host.MatchString(name), name)
+	}
+	for _, name := range []string{"system.filesystem.usage", "system.filesystem.utilization", "system.filesystem.inodes.usage", "system.fs.inodes.in_use", "system.fs.inodes.utilized"} {
+		assert.False(t, kept.MatchString(name), name)
+	}
+}
+
 func hostSeriesPattern(t *testing.T, config nodeCollectorConfig) *regexp.Regexp {
 	statement := regexp.MustCompile(`^delete_key\(resource\.attributes, "(cluster_name|k8s\.cluster\.name)"\) where IsMatch\(metric\.name, "(.+)"\)$`)
 	patterns := map[string]string{}
@@ -1105,8 +1165,11 @@ var nodeCollectorTier2 = map[string][]string{
 	"cpu": {
 		"system.cpu.stolen",
 	},
-	"disk": {},
-	"io":   {},
+	"disk": {
+		"system.disk.free", "system.disk.in_use", "system.disk.total", "system.disk.used", "system.disk.utilized",
+		"system.fs.inodes.free", "system.fs.inodes.total", "system.fs.inodes.used",
+	},
+	"io": {},
 	"kubelet": {
 		"kubernetes.containers.last_state.terminated", "kubernetes.containers.last_state.waiting",
 		"kubernetes.containers.running", "kubernetes.containers.state.terminated",

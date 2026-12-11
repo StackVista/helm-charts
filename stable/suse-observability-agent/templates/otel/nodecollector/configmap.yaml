@@ -47,7 +47,16 @@
   "cpu" (list
     "system.cpu.stolen"
   )
-  "disk" (list)
+  "disk" (list
+    "system.disk.free"
+    "system.disk.in_use"
+    "system.disk.total"
+    "system.disk.used"
+    "system.disk.utilized"
+    "system.fs.inodes.free"
+    "system.fs.inodes.total"
+    "system.fs.inodes.used"
+  )
   "io" (list)
   "kubelet" (list
     "kubernetes.containers.last_state.terminated"
@@ -419,6 +428,9 @@ data:
           disk:
 {{- if $enabled.disk }}
           filesystem:
+            metrics:
+              system.filesystem.utilization:
+                enabled: true
             exclude_mount_points:
               mount_points:
                 - /dev/*
@@ -612,6 +624,14 @@ data:
               - copy_metric(name="system.swap.total") where metric.name == "system.paging.usage"
               - copy_metric(name="system.io.rkb_s") where metric.name == "system.disk.io"
               - copy_metric(name="system.io.wkb_s") where metric.name == "system.disk.io"
+              - copy_metric(name="system.disk.total") where metric.name == "system.filesystem.usage"
+              - copy_metric(name="system.disk.used") where metric.name == "system.filesystem.usage"
+              - copy_metric(name="system.disk.free") where metric.name == "system.filesystem.usage"
+              - copy_metric(name="system.disk.utilized") where metric.name == "system.filesystem.utilization"
+              - copy_metric(name="system.disk.in_use") where metric.name == "system.filesystem.utilization"
+              - copy_metric(name="system.fs.inodes.total") where metric.name == "system.filesystem.inodes.usage"
+              - copy_metric(name="system.fs.inodes.used") where metric.name == "system.filesystem.inodes.usage"
+              - copy_metric(name="system.fs.inodes.free") where metric.name == "system.filesystem.inodes.usage"
           # Agent V2's container check names block devices by kernel name.
           - context: datapoint
             statements:
@@ -638,15 +658,29 @@ data:
               - set(value_double, 0.0) where metric.name == "system.io.rkb_s" and attributes["direction"] != "read"
               - set(value_double, 0.0) where metric.name == "system.io.wkb_s" and attributes["direction"] != "write"
               - set(attributes["device_name"], attributes["device"]) where IsMatch(metric.name, "^system[.]io[.]") and attributes["device"] != nil
+              - set(value_double, Double(value_int)) where IsMatch(metric.name, "^system[.](disk|fs[.]inodes)[.](total|used|free)$")
+              # Agent V2 sends no inode rows for filesystems without inodes, such as btrfs and vfat; mark them for filter/contract.
+              - set(value_double, -1.0e18) where IsMatch(metric.name, "^system[.]fs[.]inodes[.]") and attributes["state"] == "used" and value_double == 0.0
+              - set(value_double, 0.0) where metric.name == "system.disk.used" and attributes["state"] != "used"
+              - set(value_double, 0.0) where metric.name == "system.disk.free" and attributes["state"] != "free"
+              - set(value_double, 0.0) where metric.name == "system.fs.inodes.used" and attributes["state"] != "used"
+              - set(value_double, 0.0) where metric.name == "system.fs.inodes.free" and attributes["state"] != "free" and value_double >= 0.0
+              - set(attributes["device_name"], attributes["device"]) where IsMatch(metric.name, "^system[.](disk[.](total|used|free|utilized|in_use)|fs[.]inodes[.](total|used|free))$") and attributes["device"] != nil
+              - replace_pattern(attributes["device_name"], "^.*/", "") where IsMatch(metric.name, "^system[.](disk[.](total|used|free|utilized|in_use)|fs[.]inodes[.](total|used|free))$")
           - context: metric
             statements:
               - aggregate_on_attributes("mean", ["state"]) where IsMatch(metric.name, "^system[.]cpu[.](idle|iowait|stolen|system|user)$")
               - aggregate_on_attributes("sum", []) where IsMatch(metric.name, "^system[.](cpu[.](idle|iowait|stolen|system|user)|mem[.](buffered|cached|used)|swap[.](free|total))$")
               - aggregate_on_attributes("sum", ["device", "device_name"]) where IsMatch(metric.name, "^system[.]io[.][rw]kb_s$")
-              # Agent V2 units: percent, MiB and kB/s.
+              - aggregate_on_attributes("sum", ["device", "device_name", "mountpoint"]) where IsMatch(metric.name, "^system[.](disk|fs[.]inodes)[.](total|used|free)$")
+              # Agent V2 tags partitions by device only, so the mounts of one filesystem are one series.
+              - aggregate_on_attributes("max", ["device", "device_name"]) where IsMatch(metric.name, "^system[.](disk[.](total|used|free|utilized|in_use)|fs[.]inodes[.](total|used|free))$")
+              # Agent V2 units: percent, MiB, kB/s and KiB.
               - scale_metric(100.0) where IsMatch(metric.name, "^system[.]cpu[.](idle|iowait|stolen|system|user)$")
               - scale_metric(0.00000095367431640625) where IsMatch(metric.name, "^system[.](mem|swap)[.]")
               - scale_metric(0.0009765625) where IsMatch(metric.name, "^system[.]io[.][rw]kb_s$")
+              - scale_metric(0.0009765625) where IsMatch(metric.name, "^system[.]disk[.](total|used|free)$")
+              - scale_metric(100.0) where metric.name == "system.disk.utilized"
       cumulativetodelta:
         include:
           metrics:
@@ -774,6 +808,7 @@ data:
             # cAdvisor reports 0 kernel memory on cgroup v2; Agent V2 reads it from memory.stat instead.
             - 'metric.name == "container.memory.kernel" and value_double == 0.0'
             - 'attributes["sts.host_network"] == true'
+            - 'IsMatch(metric.name, "^system[.]fs[.]inodes[.]") and value_double < 0.0'
       transform/self-metrics:
         error_mode: ignore
         metric_statements:
