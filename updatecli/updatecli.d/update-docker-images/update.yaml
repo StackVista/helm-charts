@@ -799,16 +799,21 @@ targets:
         CHART_YAML="stable/suse-observability-agent/Chart.yaml"
         BASE_REF="origin/{{ requiredEnv .scm.branchEnv }}"
 
+        BASE_CHART="$(git show "$BASE_REF:$CHART_YAML")"
+        BASE_VERSION_LINE="$(printf '%s\n' "$BASE_CHART" | sed -n '/^version:/p')"
+        test -n "$BASE_VERSION_LINE"
+        CURRENT_VERSION_LINE="$(sed -n '/^version:/p' "$CHART_YAML")"
+        sed -i "/^version:/c\\$BASE_VERSION_LINE" "$CHART_YAML"
+
         if git diff --quiet "$BASE_REF" -- "$VALUES_FILE" "$CHART_YAML" stable/suse-observability-agent/files/crds; then
-          echo "Agent values, chart version and CRDs unchanged vs $BASE_REF; skipping chart bump"
+          if [ "$CURRENT_VERSION_LINE" != "$BASE_VERSION_LINE" ]; then
+            helm-docs --chart-search-root stable/suse-observability-agent
+          fi
+          echo "Agent values, chart metadata and CRDs unchanged vs $BASE_REF; skipping chart bump"
           exit 0
         fi
 
         echo "Agent chart files changed vs $BASE_REF; bumping suse-observability-agent chart version"
-
-        # Helm repos required for bump_chart_version.py to regenerate Chart.lock
-        helm repo add stackstate https://helm.stackstate.io >/dev/null 2>&1 || true
-        helm repo update >/dev/null 2>&1 || true
 
         "$PYTHON_BIN" scripts/bump-chart-version/bump_chart_version.py suse-observability-agent
         echo "Bumped suse-observability-agent chart version"
@@ -817,4 +822,4 @@ targets:
         spec:
           files:
             - stable/suse-observability-agent/Chart.yaml
-            - stable/suse-observability-agent/Chart.lock
+            - stable/suse-observability-agent/README.md

@@ -132,6 +132,12 @@ The Docker-image manifest contains the final shell targets: normalize quoted tag
 regenerate platform documentation and bump the agent chart when needed. There is
 no separate finalization pipeline. The platform publisher owns its prerelease;
 ordinary adoption must not allocate a speculative platform version on a branch.
+The agent target restores only its own `Chart.yaml` version from the configured
+target branch before comparing values, chart metadata and CRDs. When those inputs
+differ, the version helper produces exactly one patch above that base version,
+including on repeated runs against an existing updater branch. With no input
+changes, the target leaves the base version and refreshes the README if it removed
+a stale bump. Quoted-tag normalization runs before versioning and README generation.
 The [version helper](scripts/bump-chart-version/README.md) changes one selected
 stable chart and regenerates docs; it does not cascade versions through dependents
 or regenerate lockfiles. Local dependencies use wildcard versions.
