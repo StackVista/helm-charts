@@ -70,6 +70,8 @@
     "system.io.w_s"
   )
   "kubelet" (list
+    "kubernetes.apiserver.certificate.expiration.count"
+    "kubernetes.apiserver.certificate.expiration.sum"
     "kubernetes.containers.last_state.terminated"
     "kubernetes.containers.last_state.waiting"
     "kubernetes.containers.running"
@@ -78,12 +80,18 @@
     "kubernetes.ephemeral-storage.limits"
     "kubernetes.ephemeral-storage.requests"
     "kubernetes.ephemeral_storage.usage"
+    "kubernetes.go_goroutines"
+    "kubernetes.go_threads"
     "kubernetes.kubelet.container.log_filesystem.used_bytes"
     "kubernetes.kubelet.cpu_manager.pinning_errors_total"
     "kubernetes.kubelet.cpu_manager.pinning_requests_total"
     "kubernetes.kubelet.evictions"
     "kubernetes.kubelet.pleg.discard_events"
     "kubernetes.kubelet.pleg.last_seen"
+    "kubernetes.kubelet.pleg.relist_duration.count"
+    "kubernetes.kubelet.pleg.relist_duration.sum"
+    "kubernetes.kubelet.pleg.relist_interval.count"
+    "kubernetes.kubelet.pleg.relist_interval.sum"
     "kubernetes.kubelet.pod.start.duration.count"
     "kubernetes.kubelet.pod.start.duration.sum"
     "kubernetes.kubelet.pod.worker.duration.count"
@@ -111,6 +119,9 @@
     "kubernetes.readiness_probe.failure.total"
     "kubernetes.readiness_probe.success.total"
     "kubernetes.readiness_probe.unknown.total"
+    "kubernetes.rest.client.latency.count"
+    "kubernetes.rest.client.latency.sum"
+    "kubernetes.rest.client.requests"
     "kubernetes.slis.kubernetes_healthcheck"
     "kubernetes.slis.kubernetes_healthchecks_total"
     "kubernetes.startup_probe.failure.total"
@@ -147,7 +158,7 @@
 {{- $disabledPattern = append $disabledPattern (replace "." "[.]" .) }}
 {{- end }}
 {{- /* Agent V2's host-level series: hostmetrics, kubelet /metrics without its Pod and volume series, and SLIs. */}}
-{{- $hostSeriesPattern := "^(system|kubernetes[.]slis|kubernetes[.]kubelet[.](cpu_manager|evictions|pleg|pod|runtime))([.]|$)" }}
+{{- $hostSeriesPattern := "^(system|kubernetes[.](slis|apiserver|rest|go_threads|go_goroutines)|kubernetes[.]kubelet[.](cpu_manager|evictions|pleg|pod|runtime))([.]|$)" }}
 {{- /* Resource attributes stored as labels: Agent V2's tags plus the cluster collector's k8s semantic conventions. Anything else a receiver adds is dropped, so new attributes cannot change series identity. */}}
 {{- $resourceLabels := list
   "cluster_name" "sts_host" "interval" "namespace" "pod_name" "container" "display_container_name"
@@ -248,10 +259,10 @@ data:
               metric_relabel_configs:
                 # Agent V2 sends each finite bucket as a .count series with its upper_bound, and the total count with upper_bound none.
                 - source_labels: [__name__, le]
-                  regex: kubelet_(pod_start|pod_worker|pod_worker_start|runtime_operations)_duration_seconds_bucket;.*Inf.*
+                  regex: (kubelet_(pod_start_duration|pod_worker_duration|pod_worker_start_duration|runtime_operations_duration|pleg_relist_duration|pleg_relist_interval)|apiserver_client_certificate_expiration|rest_client_request_duration)_seconds_bucket;.*Inf.*
                   action: drop
                 - source_labels: [__name__]
-                  regex: kubelet_(pod_start|pod_worker|pod_worker_start|runtime_operations)_duration_seconds_count
+                  regex: (kubelet_(pod_start_duration|pod_worker_duration|pod_worker_start_duration|runtime_operations_duration|pleg_relist_duration|pleg_relist_interval)|apiserver_client_certificate_expiration|rest_client_request_duration)_seconds_count
                   target_label: upper_bound
                   replacement: none
                 - source_labels: [__name__]
@@ -318,6 +329,50 @@ data:
                   regex: kubelet_runtime_operations_duration_seconds_sum
                   target_label: __name__
                   replacement: kubernetes.kubelet.runtime.operations.duration.sum
+                - source_labels: [__name__]
+                  regex: kubelet_pleg_relist_duration_seconds_(count|bucket)
+                  target_label: __name__
+                  replacement: kubernetes.kubelet.pleg.relist_duration.count
+                - source_labels: [__name__]
+                  regex: kubelet_pleg_relist_duration_seconds_sum
+                  target_label: __name__
+                  replacement: kubernetes.kubelet.pleg.relist_duration.sum
+                - source_labels: [__name__]
+                  regex: kubelet_pleg_relist_interval_seconds_(count|bucket)
+                  target_label: __name__
+                  replacement: kubernetes.kubelet.pleg.relist_interval.count
+                - source_labels: [__name__]
+                  regex: kubelet_pleg_relist_interval_seconds_sum
+                  target_label: __name__
+                  replacement: kubernetes.kubelet.pleg.relist_interval.sum
+                - source_labels: [__name__]
+                  regex: apiserver_client_certificate_expiration_seconds_(count|bucket)
+                  target_label: __name__
+                  replacement: kubernetes.apiserver.certificate.expiration.count
+                - source_labels: [__name__]
+                  regex: apiserver_client_certificate_expiration_seconds_sum
+                  target_label: __name__
+                  replacement: kubernetes.apiserver.certificate.expiration.sum
+                - source_labels: [__name__]
+                  regex: rest_client_request_duration_seconds_(count|bucket)
+                  target_label: __name__
+                  replacement: kubernetes.rest.client.latency.count
+                - source_labels: [__name__]
+                  regex: rest_client_request_duration_seconds_sum
+                  target_label: __name__
+                  replacement: kubernetes.rest.client.latency.sum
+                - source_labels: [__name__]
+                  regex: rest_client_requests_total
+                  target_label: __name__
+                  replacement: kubernetes.rest.client.requests
+                - source_labels: [__name__]
+                  regex: go_threads
+                  target_label: __name__
+                  replacement: kubernetes.go_threads
+                - source_labels: [__name__]
+                  regex: go_goroutines
+                  target_label: __name__
+                  replacement: kubernetes.go_goroutines
                 # Volume stats come from kubeletstats, which knows the Pod that mounts each PVC.
                 - source_labels: [__name__]
                   regex: kubelet_volume_stats_.+
@@ -662,9 +717,11 @@ data:
             statements:
               - replace_pattern(attributes["device"], "^/dev/", "") where IsMatch(metric.name, "^container[.]io[.]")
               - set(attributes["device_name"], attributes["device"]) where IsMatch(metric.name, "^container[.]io[.]") and attributes["device"] != nil
-              # Agent V2 converts kubelet histogram bucket bounds to microseconds and formats them with %f.
-              - set(attributes["upper_bound"], Format("%f", [Double(attributes["le"]) * 1000000.0])) where IsMatch(metric.name, "^kubernetes[.]kubelet[.].+[.]count$") and attributes["le"] != nil
-              - delete_key(attributes, "le") where IsMatch(metric.name, "^kubernetes[.]kubelet[.].+[.]count$")
+              # Agent V2 converts the kubelet latency histograms' bucket bounds to microseconds and formats them with %f.
+              - set(attributes["upper_bound"], Format("%f", [Double(attributes["le"]) * 1000000.0])) where IsMatch(metric.name, "^kubernetes[.]kubelet[.](pod[.](start|worker|worker[.]start)|runtime[.]operations)[.]duration[.]count$") and attributes["le"] != nil
+              # It sends the other histograms' bounds unchanged; the Prometheus receiver formats them as Agent V2's parser does.
+              - set(attributes["upper_bound"], attributes["le"]) where IsMatch(metric.name, "^kubernetes[.](kubelet[.]pleg[.]relist_(duration|interval)|apiserver[.]certificate[.]expiration|rest[.]client[.]latency)[.]count$") and attributes["le"] != nil
+              - delete_key(attributes, "le") where IsMatch(metric.name, "^kubernetes[.](kubelet|apiserver|rest)[.].+[.]count$")
               # Agent V2 reports no network for host-network Pods; their Pod IP is the node IP.
               - set(attributes["sts.host_network"], true) where IsMatch(metric.name, "^kubernetes[.]network[.]") and resource.attributes["k8s.pod.ip"] == "${env:KUBE_NODE_IP}"
               # Agent V2 reports host totals: zero the states and directions a row does not count, then aggregate them away.

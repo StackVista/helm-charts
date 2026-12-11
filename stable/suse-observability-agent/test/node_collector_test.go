@@ -383,7 +383,24 @@ func TestNodeCollectorKubeletHistogramSums(t *testing.T) {
 }
 
 // Agent V2's kubelet check sends histograms with send_histogram_buckets on: every finite bucket as a .count series
-// with upper_bound in microseconds, formatted with %f, and the total count with upper_bound none.
+// with its upper_bound, and the total count with upper_bound none. It converts the latency histograms to
+// microseconds, formatting the bounds with %f, and sends the others, in seconds, with the bounds unchanged.
+var nodeCollectorKubeletHistograms = map[string]string{
+	"kubelet_pod_start_duration_seconds":              "kubernetes.kubelet.pod.start.duration",
+	"kubelet_pod_worker_duration_seconds":             "kubernetes.kubelet.pod.worker.duration",
+	"kubelet_pod_worker_start_duration_seconds":       "kubernetes.kubelet.pod.worker.start.duration",
+	"kubelet_runtime_operations_duration_seconds":     "kubernetes.kubelet.runtime.operations.duration",
+	"kubelet_pleg_relist_duration_seconds":            "kubernetes.kubelet.pleg.relist_duration",
+	"kubelet_pleg_relist_interval_seconds":            "kubernetes.kubelet.pleg.relist_interval",
+	"apiserver_client_certificate_expiration_seconds": "kubernetes.apiserver.certificate.expiration",
+	"rest_client_request_duration_seconds":            "kubernetes.rest.client.latency",
+}
+
+var nodeCollectorMicrosecondHistograms = []string{
+	"kubernetes.kubelet.pod.start.duration", "kubernetes.kubelet.pod.worker.duration",
+	"kubernetes.kubelet.pod.worker.start.duration", "kubernetes.kubelet.runtime.operations.duration",
+}
+
 func TestNodeCollectorKubeletHistogramBuckets(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
 	rules := relabelRules(nodeCollectorScrapes(config)["prometheus/kubelet"])
@@ -396,13 +413,9 @@ func TestNodeCollectorKubeletHistogramBuckets(t *testing.T) {
 		}
 	}
 	byBound := []string{"__name__", "le"}
-	for source, name := range map[string]string{
-		"kubelet_pod_start_duration_seconds":          "kubernetes.kubelet.pod.start.duration.count",
-		"kubelet_pod_worker_duration_seconds":         "kubernetes.kubelet.pod.worker.duration.count",
-		"kubelet_pod_worker_start_duration_seconds":   "kubernetes.kubelet.pod.worker.start.duration.count",
-		"kubelet_runtime_operations_duration_seconds": "kubernetes.kubelet.runtime.operations.duration.count",
-	} {
-		assert.Equal(t, name, renames[source+"_(count|bucket)"], source)
+	for source, name := range nodeCollectorKubeletHistograms {
+		assert.Equal(t, name+".count", renames[source+"_(count|bucket)"], source)
+		assert.Equal(t, name+".sum", renames[source+"_sum"], source)
 		assert.True(t, relabelDrops(t, rules, byBound, source+"_bucket", "+Inf"), source)
 		assert.False(t, relabelDrops(t, rules, byBound, source+"_bucket", "0.5"), source)
 		assert.False(t, relabelDrops(t, rules, byBound, source+"_count", ""), source)
@@ -419,9 +432,52 @@ func TestNodeCollectorKubeletHistogramBuckets(t *testing.T) {
 	}
 
 	statements := transformStatements(config, "transform/resource-compat")
-	bound := indexOf(statements, `set(attributes["upper_bound"], Format("%f", [Double(attributes["le"]) * 1000000.0])) where IsMatch(metric.name, "^kubernetes[.]kubelet[.].+[.]count$") and attributes["le"] != nil`)
-	require.GreaterOrEqual(t, bound, 0)
-	assert.Less(t, bound, indexOf(statements, `delete_key(attributes, "le") where IsMatch(metric.name, "^kubernetes[.]kubelet[.].+[.]count$")`))
+	microseconds := `^kubernetes[.]kubelet[.](pod[.](start|worker|worker[.]start)|runtime[.]operations)[.]duration[.]count$`
+	unchanged := `^kubernetes[.](kubelet[.]pleg[.]relist_(duration|interval)|apiserver[.]certificate[.]expiration|rest[.]client[.]latency)[.]count$`
+	deleted := `^kubernetes[.](kubelet|apiserver|rest)[.].+[.]count$`
+	converted := indexOf(statements, any(`set(attributes["upper_bound"], Format("%f", [Double(attributes["le"]) * 1000000.0])) where IsMatch(metric.name, "`+microseconds+`") and attributes["le"] != nil`))
+	copied := indexOf(statements, any(`set(attributes["upper_bound"], attributes["le"]) where IsMatch(metric.name, "`+unchanged+`") and attributes["le"] != nil`))
+	removed := indexOf(statements, any(`delete_key(attributes, "le") where IsMatch(metric.name, "`+deleted+`")`))
+	require.GreaterOrEqual(t, converted, 0)
+	require.GreaterOrEqual(t, copied, 0)
+	assert.Less(t, converted, removed)
+	assert.Less(t, copied, removed)
+	for _, name := range nodeCollectorKubeletHistograms {
+		inMicroseconds := false
+		for _, other := range nodeCollectorMicrosecondHistograms {
+			inMicroseconds = inMicroseconds || other == name
+		}
+		assert.Equal(t, inMicroseconds, regexp.MustCompile(microseconds).MatchString(name+".count"), name)
+		assert.Equal(t, !inMicroseconds, regexp.MustCompile(unchanged).MatchString(name+".count"), name)
+		assert.True(t, regexp.MustCompile(deleted).MatchString(name+".count"), name)
+		assert.Equal(t, inMicroseconds, indexOf(statements, any(`scale_metric(1000000.0) where metric.name == "`+name+`.sum"`)) >= 0, name)
+	}
+}
+
+// Agent V2's kubelet check sends the REST client request counter and the kubelet's Go runtime gauges as gauges of the
+// raw value.
+func TestNodeCollectorKubeletRawGauges(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	renames := map[string]any{}
+	for _, rule := range relabelRules(nodeCollectorScrapes(config)["prometheus/kubelet"]) {
+		if rule["target_label"] == "__name__" {
+			renames[rule["regex"].(string)] = rule["replacement"]
+		}
+	}
+	deltas := config.Processors["cumulativetodelta"].(map[string]any)["include"].(map[string]any)["metrics"].([]any)
+	kept := contractAllowlist(t, config)
+	host := hostSeriesPattern(t, config)
+	for source, name := range map[string]string{
+		"rest_client_requests_total": "kubernetes.rest.client.requests",
+		"go_threads":                 "kubernetes.go_threads",
+		"go_goroutines":              "kubernetes.go_goroutines",
+	} {
+		assert.Equal(t, name, renames[source], source)
+		assert.NotContains(t, deltas, name)
+		assert.True(t, kept.MatchString(name), name)
+		assert.True(t, host.MatchString(name), name)
+	}
+	assert.False(t, host.MatchString("kubernetes.go_threadsX"))
 }
 
 // Agent V2's SLI provider renames the name label to sli_name and drops tags starting with type.
@@ -1023,6 +1079,9 @@ func TestNodeCollectorHostSeriesWithoutCluster(t *testing.T) {
 		"kubernetes.kubelet.pod.start.duration.count", "kubernetes.kubelet.pod.worker.duration.sum",
 		"kubernetes.kubelet.pod.worker.start.duration.count",
 		"kubernetes.slis.kubernetes_healthcheck", "kubernetes.slis.kubernetes_healthchecks_total",
+		"kubernetes.kubelet.pleg.relist_duration.count", "kubernetes.kubelet.pleg.relist_interval.sum",
+		"kubernetes.apiserver.certificate.expiration.count", "kubernetes.rest.client.latency.sum",
+		"kubernetes.rest.client.requests", "kubernetes.go_threads", "kubernetes.go_goroutines",
 	} {
 		assert.True(t, kept.MatchString(name), name)
 		assert.True(t, host.MatchString(name), name)
@@ -1285,6 +1344,11 @@ var nodeCollectorTier2 = map[string][]string{
 		"kubernetes.kubelet.container.log_filesystem.used_bytes", "kubernetes.kubelet.cpu_manager.pinning_errors_total",
 		"kubernetes.kubelet.cpu_manager.pinning_requests_total", "kubernetes.kubelet.evictions",
 		"kubernetes.kubelet.pleg.discard_events", "kubernetes.kubelet.pleg.last_seen",
+		"kubernetes.kubelet.pleg.relist_duration.count", "kubernetes.kubelet.pleg.relist_duration.sum",
+		"kubernetes.kubelet.pleg.relist_interval.count", "kubernetes.kubelet.pleg.relist_interval.sum",
+		"kubernetes.apiserver.certificate.expiration.count", "kubernetes.apiserver.certificate.expiration.sum",
+		"kubernetes.rest.client.latency.count", "kubernetes.rest.client.latency.sum", "kubernetes.rest.client.requests",
+		"kubernetes.go_goroutines", "kubernetes.go_threads",
 		"kubernetes.kubelet.pod.start.duration.count", "kubernetes.kubelet.pod.start.duration.sum",
 		"kubernetes.kubelet.pod.worker.duration.count", "kubernetes.kubelet.pod.worker.duration.sum",
 		"kubernetes.kubelet.pod.worker.start.duration.count", "kubernetes.kubelet.pod.worker.start.duration.sum",
