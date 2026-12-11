@@ -6,9 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gruntwork-io/terratest/modules/helm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"gitlab.com/StackVista/DevOps/helm-charts/helmtestutil"
+	corev1 "k8s.io/api/core/v1"
 	"sigs.k8s.io/yaml"
 )
 
@@ -204,6 +206,105 @@ func TestNodeCollectorKubeletTLS(t *testing.T) {
 	for receiver, scrape := range nodeCollectorScrapes(config) {
 		assert.Equal(t, false, scrape["tls_config"].(map[string]any)["insecure_skip_verify"], receiver)
 	}
+}
+
+func kubeletCAFiles(config nodeCollectorConfig) map[string]any {
+	files := map[string]any{}
+	for _, receiver := range []string{"kubeletstats", "kubeletpodspec"} {
+		files[receiver] = config.Receivers[receiver].(map[string]any)["ca_file"]
+	}
+	for receiver, scrape := range nodeCollectorScrapes(config) {
+		files[receiver] = scrape["tls_config"].(map[string]any)["ca_file"]
+	}
+	return files
+}
+
+func kubeletCAVolume(t *testing.T, resources helmtestutil.KubernetesResources) (*corev1.Volume, *corev1.VolumeMount) {
+	spec := resources.DaemonSets[nodeCollectorName].Spec.Template.Spec
+	var volume *corev1.Volume
+	var mount *corev1.VolumeMount
+	for i := range spec.Volumes {
+		if spec.Volumes[i].Name == "kubelet-ca" {
+			volume = &spec.Volumes[i]
+		}
+	}
+	for i := range spec.Containers[0].VolumeMounts {
+		if spec.Containers[0].VolumeMounts[i].Name == "kubelet-ca" {
+			mount = &spec.Containers[0].VolumeMounts[i]
+		}
+	}
+	return volume, mount
+}
+
+// Every kubelet-facing receiver verifies against the same CA: the service account CA unless one is supplied.
+func TestNodeCollectorKubeletCADefault(t *testing.T) {
+	resources := renderNodeCollector(t, "values/node-collector-enabled.yaml")
+	files := kubeletCAFiles(nodeCollectorConfigFrom(t, resources))
+	assert.Len(t, files, 6)
+	for receiver, file := range files {
+		assert.Equal(t, "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt", file, receiver)
+	}
+	volume, mount := kubeletCAVolume(t, resources)
+	assert.Nil(t, volume)
+	assert.Nil(t, mount)
+	assert.NotContains(t, resources.ConfigMaps[nodeCollectorName+"-config"].Data, "kubelet-ca.crt")
+}
+
+func TestNodeCollectorKubeletCASupplied(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		values map[string]string
+		files  []string
+		check  func(t *testing.T, volume *corev1.Volume)
+	}{
+		{"configMap", map[string]string{"otel.nodeCollector.kubeletCA.configMapName": "kubelet-ca", "otel.nodeCollector.kubeletCA.key": "root.pem"}, nil, func(t *testing.T, volume *corev1.Volume) {
+			require.NotNil(t, volume.ConfigMap)
+			assert.Equal(t, "kubelet-ca", volume.ConfigMap.Name)
+			assert.Equal(t, []corev1.KeyToPath{{Key: "root.pem", Path: "ca.crt"}}, volume.ConfigMap.Items)
+		}},
+		{"secret", map[string]string{"otel.nodeCollector.kubeletCA.secretName": "kubelet-ca"}, nil, func(t *testing.T, volume *corev1.Volume) {
+			require.NotNil(t, volume.Secret)
+			assert.Equal(t, "kubelet-ca", volume.Secret.SecretName)
+			assert.Equal(t, []corev1.KeyToPath{{Key: "ca.crt", Path: "ca.crt"}}, volume.Secret.Items)
+		}},
+		{"pemData", nil, []string{"values/node-collector-kubelet-ca-pem.yaml"}, func(t *testing.T, volume *corev1.Volume) {
+			require.NotNil(t, volume.ConfigMap)
+			assert.Equal(t, nodeCollectorName+"-config", volume.ConfigMap.Name)
+			assert.Equal(t, []corev1.KeyToPath{{Key: "kubelet-ca.crt", Path: "ca.crt"}}, volume.ConfigMap.Items)
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability-agent", &helm.Options{
+				ValuesFiles: append([]string{"values/minimal.yaml", "values/node-collector-enabled.yaml"}, tc.files...),
+				SetValues:   tc.values,
+			})
+			resources := helmtestutil.NewKubernetesResources(t, output)
+			for receiver, file := range kubeletCAFiles(nodeCollectorConfigFrom(t, resources)) {
+				assert.Equal(t, "/etc/kubelet-ca/ca.crt", file, receiver)
+			}
+			volume, mount := kubeletCAVolume(t, resources)
+			require.NotNil(t, volume)
+			require.NotNil(t, mount)
+			assert.Equal(t, "/etc/kubelet-ca", mount.MountPath)
+			assert.True(t, mount.ReadOnly)
+			tc.check(t, volume)
+			data := resources.ConfigMaps[nodeCollectorName+"-config"].Data
+			if tc.files != nil {
+				assert.Contains(t, data["kubelet-ca.crt"], "-----BEGIN CERTIFICATE-----")
+			} else {
+				assert.NotContains(t, data, "kubelet-ca.crt")
+			}
+		})
+	}
+}
+
+func TestNodeCollectorKubeletCAOneSource(t *testing.T) {
+	_, err := helmtestutil.RenderHelmTemplateOpts(t, "suse-observability-agent", &helm.Options{
+		ValuesFiles: []string{"values/minimal.yaml", "values/node-collector-enabled.yaml", "values/node-collector-kubelet-ca-pem.yaml"},
+		SetValues:   map[string]string{"otel.nodeCollector.kubeletCA.secretName": "kubelet-ca"},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "set only one of configMapName, secretName and pemData")
 }
 
 func TestNodeCollectorPprofOnLoopback(t *testing.T) {

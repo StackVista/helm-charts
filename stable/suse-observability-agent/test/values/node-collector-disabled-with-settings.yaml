@@ -8,3 +8,6 @@ otel:
       enabled: false
     debug:
       enabled: true
+    kubeletCA:
+      configMapName: kubelet-ca
+      secretName: kubelet-ca

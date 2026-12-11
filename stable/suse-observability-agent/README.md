@@ -724,6 +724,10 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | otel.nodeCollector.image.pullPolicy | string | `"IfNotPresent"` | Container image pull policy. |
 | otel.nodeCollector.image.repository | string | `"stackstate/sts-opentelemetry-collector"` | Base container image repository. |
 | otel.nodeCollector.image.tag | string | `"v0.0.82-agent"` | Container image tag. Uses the strict agent collector BOM image. |
+| otel.nodeCollector.kubeletCA.configMapName | string | `""` | Existing ConfigMap holding the CA that signs the kubelet serving certificates, for verification with skipKubeletTLSVerify false. Set one of configMapName, secretName and pemData; without one, the service account CA is used. |
+| otel.nodeCollector.kubeletCA.key | string | `"ca.crt"` | Key of the PEM-encoded CA in the ConfigMap or Secret. |
+| otel.nodeCollector.kubeletCA.pemData | string | `""` | PEM-encoded kubelet CA, instead of an existing ConfigMap or Secret. |
+| otel.nodeCollector.kubeletCA.secretName | string | `""` | Existing Secret holding the kubelet CA, instead of a ConfigMap. |
 | otel.nodeCollector.livenessProbe.enabled | bool | `true` | Enable the liveness probe. |
 | otel.nodeCollector.livenessProbe.failureThreshold | int | `3` | `failureThreshold` for the liveness probe. |
 | otel.nodeCollector.livenessProbe.initialDelaySeconds | int | `10` | `initialDelaySeconds` for the liveness probe. |
@@ -749,7 +753,7 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | otel.nodeCollector.scc.enabled | bool | `false` | Install the OpenShift SecurityContextConstraints needed for host access. |
 | otel.nodeCollector.scrapeInterval | string | `"30s"` | Interval for the kubelet Prometheus scrape jobs. |
 | otel.nodeCollector.serviceaccount.annotations | object | `{}` | Annotations for the node collector service account. |
-| otel.nodeCollector.skipKubeletTLSVerify | bool | `true` | Skip verification of the kubelet serving certificate. The node agent verifies and falls back to an unverified connection, which the collector cannot do; set false only where kubelet certificates are signed by the cluster CA. |
+| otel.nodeCollector.skipKubeletTLSVerify | bool | `true` | Skip verification of the kubelet serving certificate. The node agent verifies and falls back to an unverified connection, which the collector cannot do; set false only where kubelet certificates are signed by the cluster CA or the CA in kubeletCA. |
 | otel.nodeCollector.skipSslValidation | bool | `false` | If true, ignores the server certificate being signed by an unknown authority when sending OTLP to the platform. |
 | otel.nodeCollector.tolerations | list | `[]` | Tolerations for pod assignment. Defaults to none, as for the node agent. |
 | otel.nodeCollector.updateStrategy | object | `{"rollingUpdate":{"maxUnavailable":1},"type":"RollingUpdate"}` | Update strategy for the DaemonSet. |

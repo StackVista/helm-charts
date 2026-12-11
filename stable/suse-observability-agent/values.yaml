@@ -969,8 +969,18 @@ otel:
     # otel.nodeCollector.hostRootPath -- Mount path of the host root filesystem for hostmetrics.
     hostRootPath: /hostfs
 
-    # otel.nodeCollector.skipKubeletTLSVerify -- Skip verification of the kubelet serving certificate. The node agent verifies and falls back to an unverified connection, which the collector cannot do; set false only where kubelet certificates are signed by the cluster CA.
+    # otel.nodeCollector.skipKubeletTLSVerify -- Skip verification of the kubelet serving certificate. The node agent verifies and falls back to an unverified connection, which the collector cannot do; set false only where kubelet certificates are signed by the cluster CA or the CA in kubeletCA.
     skipKubeletTLSVerify: true
+
+    kubeletCA:
+      # otel.nodeCollector.kubeletCA.configMapName -- Existing ConfigMap holding the CA that signs the kubelet serving certificates, for verification with skipKubeletTLSVerify false. Set one of configMapName, secretName and pemData; without one, the service account CA is used.
+      configMapName: ""
+      # otel.nodeCollector.kubeletCA.secretName -- Existing Secret holding the kubelet CA, instead of a ConfigMap.
+      secretName: ""
+      # otel.nodeCollector.kubeletCA.key -- Key of the PEM-encoded CA in the ConfigMap or Secret.
+      key: ca.crt
+      # otel.nodeCollector.kubeletCA.pemData -- PEM-encoded kubelet CA, instead of an existing ConfigMap or Secret.
+      pemData: ""
 
     # otel.nodeCollector.useHostNetwork -- Run the collector in the host network namespace.
     useHostNetwork: true

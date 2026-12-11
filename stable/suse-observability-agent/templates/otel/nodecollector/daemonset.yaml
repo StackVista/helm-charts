@@ -149,6 +149,11 @@ spec:
               readOnly: true
               mountPropagation: HostToContainer
             {{- include "stackstate-k8s-agent.customCertificates.volumeMount" . | nindent 12 }}
+            {{- if include "stackstate-k8s-agent.nodeCollector.kubeletCA.supplied" . }}
+            - name: kubelet-ca
+              mountPath: /etc/kubelet-ca
+              readOnly: true
+            {{- end }}
       volumes:
         - name: config
           configMap:
@@ -157,4 +162,21 @@ spec:
           hostPath:
             path: /
         {{- include "stackstate-k8s-agent.customCertificates.volume" . | nindent 8 }}
+        {{- with .Values.otel.nodeCollector.kubeletCA }}
+        {{- if .secretName }}
+        - name: kubelet-ca
+          secret:
+            secretName: {{ .secretName }}
+            items:
+              - key: {{ .key }}
+                path: ca.crt
+        {{- else if or .configMapName .pemData }}
+        - name: kubelet-ca
+          configMap:
+            name: {{ .configMapName | default (printf "%s-node-collector-config" $.Release.Name) }}
+            items:
+              - key: {{ if .configMapName }}{{ .key }}{{ else }}kubelet-ca.crt{{ end }}
+                path: ca.crt
+        {{- end }}
+        {{- end }}
 {{- end }}

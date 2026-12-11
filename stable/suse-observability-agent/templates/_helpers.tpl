@@ -467,6 +467,21 @@ true
 {{- end }}
 {{- end -}}
 
+{{- define "stackstate-k8s-agent.nodeCollector.kubeletCA.supplied" -}}
+{{- with .Values.otel.nodeCollector.kubeletCA }}
+{{- $sources := 0 }}
+{{- range (list .configMapName .secretName .pemData) }}{{ if . }}{{ $sources = add1 $sources }}{{ end }}{{ end }}
+{{- if gt $sources 1 }}
+{{- fail "otel.nodeCollector.kubeletCA: set only one of configMapName, secretName and pemData." }}
+{{- end }}
+{{- if eq $sources 1 }}true{{ end }}
+{{- end }}
+{{- end -}}
+
+{{- define "stackstate-k8s-agent.nodeCollector.kubeletCAFile" -}}
+{{- if include "stackstate-k8s-agent.nodeCollector.kubeletCA.supplied" . }}/etc/kubelet-ca/ca.crt{{ else }}/var/run/secrets/kubernetes.io/serviceaccount/ca.crt{{ end }}
+{{- end -}}
+
 {{- define "stackstate-k8s-agent.nodeCollector.memoryMiB" -}}
 {{- include "stackstate-k8s-agent.memoryMiB" (dict "quantity" (dig "limits" "memory" "" .Values.otel.nodeCollector.resources) "field" "otel.nodeCollector.resources.limits.memory" "purpose" "OTel node collector" "min" 3) -}}
 {{- end -}}

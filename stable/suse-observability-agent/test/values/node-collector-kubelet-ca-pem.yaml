@@ -1,0 +1,8 @@
+otel:
+  nodeCollector:
+    skipKubeletTLSVerify: false
+    kubeletCA:
+      pemData: |
+        -----BEGIN CERTIFICATE-----
+        MIIBdzCCAR2gAwIBAgIUVGVzdEt1YmVsZXRDQUZvclJlbmRlclRlc3RzMAoGCCqG
+        -----END CERTIFICATE-----

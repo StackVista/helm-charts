@@ -1,4 +1,5 @@
 {{- if include "stackstate-k8s-agent.nodeCollector.enabled" . }}
+{{- $kubeletCAFile := include "stackstate-k8s-agent.nodeCollector.kubeletCAFile" . }}
 {{- /* Agent V2 metric names from the node agent metrics contract; everything else is dropped. */}}
 {{- $contractMetrics := list
   "container.cpu.elapsed.periods"
@@ -136,6 +137,7 @@ data:
         auth_type: serviceAccount
         endpoint: https://${env:KUBE_NODE_IP}:10250
         insecure_skip_verify: {{ .Values.otel.nodeCollector.skipKubeletTLSVerify }}
+        ca_file: {{ $kubeletCAFile }}
         metric_groups:
           - container
           - pod
@@ -157,6 +159,7 @@ data:
         endpoint: https://${env:KUBE_NODE_IP}:10250
         auth_type: serviceAccount
         insecure_skip_verify: {{ .Values.otel.nodeCollector.skipKubeletTLSVerify }}
+        ca_file: {{ $kubeletCAFile }}
 
       prometheus/cadvisor:
         config:
@@ -169,7 +172,7 @@ data:
                 credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
               tls_config:
                 insecure_skip_verify: {{ .Values.otel.nodeCollector.skipKubeletTLSVerify }}
-                ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+                ca_file: {{ $kubeletCAFile }}
               static_configs:
                 - targets:
                     - ${env:KUBE_NODE_IP}:10250
@@ -199,7 +202,7 @@ data:
                 credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
               tls_config:
                 insecure_skip_verify: {{ .Values.otel.nodeCollector.skipKubeletTLSVerify }}
-                ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+                ca_file: {{ $kubeletCAFile }}
               static_configs:
                 - targets:
                     - ${env:KUBE_NODE_IP}:10250
@@ -302,7 +305,7 @@ data:
                 credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
               tls_config:
                 insecure_skip_verify: {{ .Values.otel.nodeCollector.skipKubeletTLSVerify }}
-                ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+                ca_file: {{ $kubeletCAFile }}
               static_configs:
                 - targets:
                     - ${env:KUBE_NODE_IP}:10250
@@ -365,7 +368,7 @@ data:
                 credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
               tls_config:
                 insecure_skip_verify: {{ .Values.otel.nodeCollector.skipKubeletTLSVerify }}
-                ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+                ca_file: {{ $kubeletCAFile }}
               static_configs:
                 - targets:
                     - ${env:KUBE_NODE_IP}:10250
@@ -871,4 +874,8 @@ data:
           receivers: [prometheus/self]
           processors: [memory_limiter, k8sattributes, transform/self-metrics, batch]
           exporters: [otlphttp/suse-observability{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
+{{- with .Values.otel.nodeCollector.kubeletCA.pemData }}
+  kubelet-ca.crt: |
+{{ . | indent 4 }}
+{{- end }}
 {{- end }}
