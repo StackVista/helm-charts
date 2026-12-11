@@ -736,7 +736,7 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | otel.nodeCollector.livenessProbe.timeoutSeconds | int | `5` | `timeoutSeconds` for the liveness probe. |
 | otel.nodeCollector.logLevel | string | `"info"` | Logging level for the collector (debug, info, warn, error). |
 | otel.nodeCollector.metrics.container.enabled | bool | `true` | Send the container check's metrics that no shipped content uses: container OOM events and working set. Metrics used by shipped content are always sent. |
-| otel.nodeCollector.metrics.cpu.enabled | bool | `true` | Send the cpu check's metrics that no shipped content uses. None are produced yet. |
+| otel.nodeCollector.metrics.cpu.enabled | bool | `true` | Send the cpu check's metrics that no shipped content uses: CPU steal time. |
 | otel.nodeCollector.metrics.disk.enabled | bool | `true` | Send the disk check's metrics that no shipped content uses. None are produced yet; disabling the group turns off the hostmetrics filesystem scraper. |
 | otel.nodeCollector.metrics.io.enabled | bool | `true` | Send the io check's metrics that no shipped content uses. None are produced yet. |
 | otel.nodeCollector.metrics.kubelet.enabled | bool | `true` | Send the kubelet check's metrics that no shipped content uses: Pod network and ephemeral storage, PVC free inodes, kubelet internals (PLEG, evictions, Pod start and worker latency, runtime operations), probe results, SLIs, container states and Pod counts. Disabling the group turns off the kubelet /metrics, /metrics/probes and /metrics/slis scrapes. |

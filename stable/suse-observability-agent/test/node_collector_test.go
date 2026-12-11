@@ -791,7 +791,7 @@ func TestNodeCollectorSystemRows(t *testing.T) {
 		`set(value_double, 0.0) where metric.name == "system.cpu.system" and attributes["state"] != "system" and attributes["state"] != "interrupt" and attributes["state"] != "softirq"`,
 		`set(value_double, 0.0) where metric.name == "system.mem.used" and attributes["state"] != "used" and attributes["state"] != "buffered" and attributes["state"] != "cached"`,
 		`set(value_double, 0.0) where metric.name == "system.io.rkb_s" and attributes["direction"] != "read"`,
-		`scale_metric(100.0) where IsMatch(metric.name, "^system[.]cpu[.](idle|iowait|system|user)$")`,
+		`scale_metric(100.0) where IsMatch(metric.name, "^system[.]cpu[.](idle|iowait|stolen|system|user)$")`,
 		`scale_metric(0.00000095367431640625) where IsMatch(metric.name, "^system[.](mem|swap)[.]")`,
 		`scale_metric(0.0009765625) where IsMatch(metric.name, "^system[.]io[.][rw]kb_s$")`,
 	} {
@@ -800,8 +800,8 @@ func TestNodeCollectorSystemRows(t *testing.T) {
 	toDouble := indexOf(statements, `set(value_double, Double(value_int)) where IsMatch(metric.name, "^system[.](mem|swap)[.]")`)
 	require.GreaterOrEqual(t, toDouble, 0)
 	assert.Less(t, toDouble, indexOf(statements, `set(value_double, 0.0) where metric.name == "system.mem.buffered" and attributes["state"] != "buffered"`))
-	mean := indexOf(statements, `aggregate_on_attributes("mean", ["state"]) where IsMatch(metric.name, "^system[.]cpu[.](idle|iowait|system|user)$")`)
-	sum := indexOf(statements, `aggregate_on_attributes("sum", []) where IsMatch(metric.name, "^system[.](cpu[.](idle|iowait|system|user)|mem[.](buffered|cached|used)|swap[.](free|total))$")`)
+	mean := indexOf(statements, `aggregate_on_attributes("mean", ["state"]) where IsMatch(metric.name, "^system[.]cpu[.](idle|iowait|stolen|system|user)$")`)
+	sum := indexOf(statements, `aggregate_on_attributes("sum", []) where IsMatch(metric.name, "^system[.](cpu[.](idle|iowait|stolen|system|user)|mem[.](buffered|cached|used)|swap[.](free|total))$")`)
 	require.GreaterOrEqual(t, mean, 0)
 	assert.Less(t, mean, sum)
 	assert.Contains(t, statements, `aggregate_on_attributes("sum", ["device", "device_name"]) where IsMatch(metric.name, "^system[.]io[.][rw]kb_s$")`)
@@ -815,6 +815,21 @@ func TestNodeCollectorSystemRows(t *testing.T) {
 	for _, name := range []string{"system.cpu.utilization", "system.memory.usage", "system.disk.io", "system.cpu.load_average.1m"} {
 		assert.False(t, kept.MatchString(name), name)
 	}
+}
+
+// Agent V2's cpu check reports steal time as a host-wide percentage, like the other CPU states.
+func TestNodeCollectorCPUStolen(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	statements := transformStatements(config, "transform/resource-compat")
+	copied := indexOf(statements, `copy_metric(name="system.cpu.stolen") where metric.name == "system.cpu.utilization"`)
+	zeroed := indexOf(statements, `set(value_double, 0.0) where metric.name == "system.cpu.stolen" and attributes["state"] != "steal"`)
+	require.GreaterOrEqual(t, copied, 0)
+	assert.Less(t, copied, zeroed)
+	for _, pattern := range []string{"^system[.]cpu[.](idle|iowait|stolen|system|user)$", "^system[.](cpu[.](idle|iowait|stolen|system|user)|mem[.](buffered|cached|used)|swap[.](free|total))$"} {
+		assert.True(t, regexp.MustCompile(pattern).MatchString("system.cpu.stolen"))
+	}
+	assert.True(t, contractAllowlist(t, config).MatchString("system.cpu.stolen"))
+	assert.True(t, hostSeriesPattern(t, config).MatchString("system.cpu.stolen"))
 }
 
 func hostSeriesPattern(t *testing.T, config nodeCollectorConfig) *regexp.Regexp {
@@ -1087,7 +1102,9 @@ var nodeCollectorTier2 = map[string][]string{
 	"container": {
 		"container.memory.oom_events", "container.memory.working_set",
 	},
-	"cpu":  {},
+	"cpu": {
+		"system.cpu.stolen",
+	},
 	"disk": {},
 	"io":   {},
 	"kubelet": {

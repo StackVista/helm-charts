@@ -987,7 +987,7 @@ otel:
         # otel.nodeCollector.metrics.container.enabled -- Send the container check's metrics that no shipped content uses: container OOM events and working set. Metrics used by shipped content are always sent.
         enabled: true
       cpu:
-        # otel.nodeCollector.metrics.cpu.enabled -- Send the cpu check's metrics that no shipped content uses. None are produced yet.
+        # otel.nodeCollector.metrics.cpu.enabled -- Send the cpu check's metrics that no shipped content uses: CPU steal time.
         enabled: true
       disk:
         # otel.nodeCollector.metrics.disk.enabled -- Send the disk check's metrics that no shipped content uses. None are produced yet; disabling the group turns off the hostmetrics filesystem scraper.
