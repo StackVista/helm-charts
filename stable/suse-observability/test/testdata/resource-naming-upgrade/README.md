@@ -26,6 +26,8 @@ S3Proxy monitoring is checked separately because this baseline cannot render it.
 The baseline rendered one receiver ServiceMonitor even when the profile split
 the receiver; the allowlist expects the three split monitors with the same
 selector labels instead.
+The allowlist also adds the AI task token key hook, its RBAC, and the key
+volumes on the AI proxy pod and the AI Assistant.
 It then compares those expectations with a fresh rendering of the current chart.
 Unexpected additions or removals also fail.
 

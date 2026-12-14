@@ -1,6 +1,7 @@
 package test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -50,7 +51,12 @@ func testGlobalPullSecretOnAllWorkloads(t *testing.T, resources *helmtestutil.Ku
 
 	for _, job := range resources.Jobs {
 		t.Run("Job_"+job.Name, func(t *testing.T) {
-			testJobGlobalPullSecret(t, job, expectedImagePullSecretsName, mode)
+			expected := expectedImagePullSecretsName
+			// Pre-install hooks run before the normal pull secret exists.
+			if strings.Contains(job.Annotations["helm.sh/hook"], "pre-install") {
+				expected = hookPullSecretName
+			}
+			testJobGlobalPullSecret(t, job, expected, mode)
 		})
 	}
 

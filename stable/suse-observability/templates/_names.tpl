@@ -1270,6 +1270,30 @@ separate storage migration: its generated PVC identities depend on that name.
 {{ include "suse-observability.resourcePrefix" . }}-ai-assistant
 {{- end -}}
 
+{{- define "stackstate.aiTaskToken.secret.fullname" -}}
+{{ include "suse-observability.resourcePrefix" . }}-ai-task-token
+{{- end -}}
+
+{{- define "stackstate.aiTaskToken.keysJob.fullname" -}}
+{{ include "suse-observability.resourcePrefix" . }}-ai-task-token-keys-{{ now | date "02t150405" }}
+{{- end -}}
+
+{{- define "stackstate.aiTaskToken.keysJob.generateName" -}}
+ai-task-token-keys-
+{{- end -}}
+
+{{- define "stackstate.aiTaskToken.keysJob.serviceaccount.fullname" -}}
+{{ include "suse-observability.resourcePrefix" . }}-ai-task-token-keys
+{{- end -}}
+
+{{- define "stackstate.aiTaskToken.keysJob.role.fullname" -}}
+{{ include "suse-observability.resourcePrefix" . }}-ai-task-token-keys
+{{- end -}}
+
+{{- define "stackstate.aiTaskToken.keysJob.rolebinding.fullname" -}}
+{{ include "suse-observability.resourcePrefix" . }}-ai-task-token-keys
+{{- end -}}
+
 {{/*
 Operational controllers retain their existing canonical identities. Keep each
 resource independent and retain the generic helpers for external templates.

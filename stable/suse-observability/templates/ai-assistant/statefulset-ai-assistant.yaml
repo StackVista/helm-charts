@@ -11,6 +11,8 @@
 {{- if not (has $provider (list "bedrock" "anthropic")) -}}
 {{- fail (printf "ai.assistant.provider must be one of `bedrock` or `anthropic` (got %q)" .Values.ai.assistant.provider) -}}
 {{- end -}}
+{{- $_ := include "stackstate.aiTaskToken.operationTimeout.seconds" . -}}
+{{- $_ := include "stackstate.aiTaskToken.maxTokenBytes" . -}}
 {{- end -}}
 name: ai-assistant
 image: "{{ include "stackstate.image.registry" (merge $serviceConfig .) }}/{{ .Values.stackstate.components.aiAssistant.image.repository }}:{{ $aiAssistantImageTag }}"
@@ -38,6 +40,12 @@ env:
   value: {{ include "stackstate.aiAssistant.port" . | quote }}
 - name: API_BIND_ADDRESS
   value: "0.0.0.0"
+- name: TASK_TOKEN_JWKS_FILE
+  value: {{ printf "%s/jwks.json" (include "stackstate.aiTaskToken.mountPath" .) | quote }}
+- name: OPERATION_TIMEOUT
+  value: {{ printf "%ss" (include "stackstate.aiTaskToken.operationTimeout.seconds" .) | quote }}
+- name: TASK_TOKEN_MAX_BYTES
+  value: {{ include "stackstate.aiTaskToken.maxTokenBytes" . | quote }}
 {{- include "stackstate.common.envvars" . }}
 {{- include "stackstate.ai-assistant.envvars" . }}
 {{- include "stackstate.component.envsFromExistingSecrets" .Values.stackstate.components.all.envsFromExistingSecrets }}
@@ -63,6 +71,7 @@ readinessProbe:
 volumeMounts:
   - name: data
     mountPath: /data
+{{- include "stackstate.aiTaskToken.volumeMount" . | nindent 2 }}
 {{- $sizingResources := include "common.sizing.stackstate.ai-assistant.resources" . | trim -}}
 {{- $sizingResourcesDict := fromYaml $sizingResources }}
 {{- $evaluatedResources := merge (dict) .Values.stackstate.components.aiAssistant.resources $sizingResourcesDict }}
@@ -100,6 +109,8 @@ spec:
       {{- include "stackstate.image.pullSecret.name" (dict "context" $) | nindent 6 }}
       containers:
       - {{ toYaml $aiAssistantMainContainer | nindent 8 }}
+      volumes:
+      {{- include "stackstate.aiTaskToken.jwks.volume" . | nindent 6 }}
     {{- if or .Values.stackstate.components.all.nodeSelector .Values.stackstate.components.aiAssistant.nodeSelector }}
       nodeSelector:
       {{- with .Values.stackstate.components.all.nodeSelector }}

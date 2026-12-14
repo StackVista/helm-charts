@@ -1,0 +1,95 @@
+{{- /* Does not use common.job: standalone job with ArgoCD support */ -}}
+{{- if include "stackstate.aiTaskToken.keysJob.enabled" . }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  {{- if .Values.deployment.compatibleWithArgoCD }}
+  generateName: {{ include "stackstate.aiTaskToken.keysJob.generateName" . }}
+  {{- else }}
+  name: {{ include "stackstate.aiTaskToken.keysJob.fullname" . }}
+  {{- end }}
+  labels:
+    app.kubernetes.io/component: ai-task-token
+    {{- include "common.labels.standard" . | nindent 4 }}
+    {{- include "suse-observability.labels.global" . | nindent 4 }}
+  {{- if .Values.deployment.compatibleWithArgoCD }}
+  annotations:
+    argocd.argoproj.io/hook: Sync
+  {{- end }}
+spec:
+  activeDeadlineSeconds: 300
+  backoffLimit: 3
+  ttlSecondsAfterFinished: {{ include "stackstate.job.ttlSecondsAfterFinished" . }}
+  template:
+    metadata:
+      {{- with include "stackstate.component.podExtraAnnotations" (merge (dict "Name" "aiAssistant") .) }}
+      annotations:
+        {{- . }}
+      {{- end }}
+      labels:
+        app.kubernetes.io/component: ai-task-token
+        {{- include "common.labels.standard" . | nindent 8 }}
+        {{- include "suse-observability.labels.global" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "stackstate.aiTaskToken.keysJob.serviceaccount.fullname" . }}
+      {{- include "stackstate.image.pullSecret.name" (dict "context" $) | nindent 6 }}
+      restartPolicy: Never
+      containers:
+        - name: ai-task-token-keys
+          image: "{{ include "stackstate.containerTools.image.registry" . }}/{{ .Values.stackstate.components.containerTools.image.repository }}:{{ .Values.stackstate.components.containerTools.image.tag }}"
+          imagePullPolicy: {{ default .Values.stackstate.components.all.image.pullPolicy .Values.stackstate.components.containerTools.image.pullPolicy | quote }}
+          command:
+            - bash
+            - -c
+            - |
+              {{- .Files.Get "scripts/job-ai-task-token-keys.sh" | nindent 14 }}
+          env:
+            - name: SECRET_NAME
+              value: {{ include "stackstate.aiTaskToken.secret.fullname" . | quote }}
+            - name: NAMESPACE
+              value: {{ .Release.Namespace | quote }}
+            - name: HOME
+              value: /tmp
+            - name: TMPDIR
+              value: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+          securityContext:
+            {{- include "common.container.restrictedSecurityContext" . | nindent 12 }}
+            readOnlyRootFilesystem: true
+      volumes:
+        - name: tmp
+          {{- /* Keeps the generated private key off the node disk. */}}
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+    {{- if or .Values.stackstate.components.all.nodeSelector .Values.stackstate.components.aiAssistant.nodeSelector }}
+      nodeSelector:
+      {{- with .Values.stackstate.components.all.nodeSelector }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.stackstate.components.aiAssistant.nodeSelector }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    {{- end }}
+    {{- $affinity := include "suse-observability.global.affinity" (dict "componentAffinity" .Values.stackstate.components.aiAssistant.affinity "allAffinity" .Values.stackstate.components.all.affinity "context" .) }}
+    {{- if $affinity }}
+      affinity:
+        {{- $affinity | nindent 8 }}
+    {{- end }}
+    {{- with include "suse-observability.tolerations" (dict "layers" (list .Values.stackstate.components.aiAssistant.tolerations .Values.stackstate.components.all.tolerations) "context" .) }}
+      tolerations:
+        {{- . | nindent 8 }}
+    {{- end }}
+    {{- if .Values.stackstate.components.all.securityContext.enabled }}
+      securityContext: {{- omit .Values.stackstate.components.all.securityContext "enabled" | toYaml | nindent 8 }}
+    {{- end }}
+{{- end }}

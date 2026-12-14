@@ -56,6 +56,7 @@ var schedulingWorkloads = []schedulingWorkload{
 	{match: `StatefulSet/suse-observability-workload-observer`, layer: app + "workloadObserver"},
 	{match: `Deployment/suse-observability-s3proxy`, layer: "s3proxy"},
 
+	{match: `Job/suse-observability-ai-task-token-keys`, layer: app + "aiAssistant"},
 	{match: `Job/suse-observability-set-active`, layer: app + "router.mode"},
 	{match: `Job/suse-observability-set-maintenance`, layer: app + "router.mode"},
 	{match: `Job/suse-observability-topic-create`, layer: app + "kafkaTopicCreate"},
