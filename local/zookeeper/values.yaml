@@ -144,9 +144,10 @@ maxClientCnxns: 60
 maxSessionTimeout: 40000
 ## @param heapSize Size (in MB) for the Java Heap options (Xmx)
 ## Mapped to the SUSE Apache ZooKeeper image's `ZK_SERVER_HEAP` env var.
+## When null or 400 (the former default), derived from the effective memory limit.
 ## This is ignored if Xmx is configured via `jvmFlags`.
 ##
-heapSize: 400
+heapSize: null
 ## @param fourlwCommandsWhitelist A list of comma separated Four Letter Words commands that can be executed
 ##
 fourlwCommandsWhitelist: "mntr, ruok, stat, srvr"

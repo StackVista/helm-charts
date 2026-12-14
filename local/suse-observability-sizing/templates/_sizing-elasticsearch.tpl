@@ -119,19 +119,15 @@ kubernetes.io/hostname
 {{- end -}}
 
 {{/*
-Get Elasticsearch esJavaOpts
-Usage: {{ include "common.sizing.elasticsearch.esJavaOpts" . }}
+Get Elasticsearch esJavaOpts derived from the evaluated resources.
+Xms must equal Xmx: the Elasticsearch heap bootstrap check rejects anything else.
+Usage: {{ include "common.sizing.elasticsearch.esJavaOpts" (dict "resources" $evaluatedResources "context" .) }}
 */}}
 {{- define "common.sizing.elasticsearch.esJavaOpts" -}}
-{{- $profile := "" -}}
-{{- if and .Values.global .Values.global.suseObservability .Values.global.suseObservability.sizing .Values.global.suseObservability.sizing.profile -}}
-{{- $profile = .Values.global.suseObservability.sizing.profile -}}
-{{- end -}}
-{{- if or (eq $profile "trial") (eq $profile "10-nonha") (eq $profile "20-nonha") -}}
--Xmx1500m -Xms1500m -Des.allow_insecure_settings=true
-{{- else -}}
--Xmx3g -Xms3g -Des.allow_insecure_settings=true
-{{- end -}}
+{{- $resources := .resources | default dict -}}
+{{- $memory := dig "requests" "memory" (dig "limits" "memory" "" $resources) $resources -}}
+{{- $heapMi := include "common.sizing.jvm.heapMi" (dict "memory" $memory "javaHeapMemoryFraction" "60" "name" "elasticsearch.resources.requests.memory" "override" "elasticsearch.esJavaOpts") -}}
+{{- printf "-Xmx%sm -Xms%sm -Des.allow_insecure_settings=true" $heapMi $heapMi -}}
 {{- end -}}
 
 {{/*

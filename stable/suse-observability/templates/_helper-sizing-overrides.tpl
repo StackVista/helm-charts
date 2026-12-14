@@ -239,14 +239,6 @@ Get Elasticsearch replicas from sizing profile if applicable.
 {{- end -}}
 
 {{/*
-Get Elasticsearch esJavaOpts from sizing profile if applicable.
-*/}}
-{{- define "suse-observability.sizing.elasticsearch.esJavaOpts" -}}
-{{- $sizing := include "common.sizing.elasticsearch.esJavaOpts" . | trim -}}
-{{- default $sizing .Values.elasticsearch.esJavaOpts -}}
-{{- end -}}
-
-{{/*
 Get Kafka persistence size from sizing profile if applicable.
 */}}
 {{- define "suse-observability.sizing.kafka.persistence.size" -}}

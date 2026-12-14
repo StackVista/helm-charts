@@ -361,7 +361,7 @@ func TestResources(t *testing.T) {
 			"suse-observability-vmagent":              {cpuRequest: "4000m", cpuLimit: "5000m", memoryRequest: "5000Mi", memoryLimit: "5000Mi"},
 			"suse-observability-workload-observer":    {cpuRequest: "20m", cpuLimit: "50m", memoryRequest: "24Mi", memoryLimit: "128Mi"},
 			"suse-observability-ai-assistant":         {cpuRequest: "100m", cpuLimit: "500m", memoryRequest: "512Mi", memoryLimit: "512Mi"},
-			"suse-observability-zookeeper":            {cpuRequest: "1000m", cpuLimit: "1500m", memoryRequest: "768Mi", memoryLimit: "768Mi"},
+			"suse-observability-zookeeper":            {cpuRequest: "1000m", cpuLimit: "1500m", memoryRequest: "820Mi", memoryLimit: "820Mi"},
 		},
 		"10-nonha-global-overrides": {
 			"suse-observability-clickhouse-shard0":    {cpuRequest: "999", cpuLimit: "999", memoryRequest: "999Gi", memoryLimit: "999Gi"},

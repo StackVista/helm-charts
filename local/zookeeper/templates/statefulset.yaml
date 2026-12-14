@@ -199,7 +199,12 @@ spec:
             - name: ZOO_DATA_LOG_DIR
               value: {{ .Values.dataLogDir | default .Values.dataDir | quote }}
             - name: ZK_SERVER_HEAP
-              value: {{ include "common.sizing.zookeeper.heapSize" . | trim | default .Values.heapSize | quote }}
+              {{- /* 400 was the old chart default; --reuse-values carries it forward, so derive instead. */}}
+              {{- if and .Values.heapSize (ne (.Values.heapSize | toString) "400") }}
+              value: {{ .Values.heapSize | quote }}
+              {{- else }}
+              value: {{ include "common.sizing.zookeeper.heapSize" (dict "resources" $evaluatedResources "context" .) | quote }}
+              {{- end }}
             {{- if .Values.jvmFlags }}
             - name: SERVER_JVMFLAGS
               value: {{ .Values.jvmFlags | quote }}

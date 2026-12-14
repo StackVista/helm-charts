@@ -141,3 +141,35 @@ Returns: The value for the current profile, or empty string if no profile is set
   {{- end -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+Convert a Kubernetes memory quantity to MiB.
+Usage: {{ include "common.sizing.memoryToMi" (dict "quantity" "5Gi" "name" "elasticsearch.resources.requests.memory") }}
+Returns: MiB as a decimal string; callers pipe to | float64.
+*/}}
+{{- define "common.sizing.memoryToMi" -}}
+{{- $quantity := .quantity | toString -}}
+{{- $units := dict "" 1 "m" 0.001 "k" 1000 "M" 1000000 "G" 1000000000 "T" 1000000000000 "P" 1000000000000000 "E" 1000000000000000000 "Ki" 1024 "Mi" 1048576 "Gi" 1073741824 "Ti" 1099511627776 "Pi" 1125899906842624 "Ei" 1152921504606846976 -}}
+{{- $unit := regexFind "[A-Za-z]+$" $quantity -}}
+{{- $number := trimSuffix $unit $quantity -}}
+{{- if or (not (regexMatch "^\\+?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][+-]?[0-9]+)?$" $number)) (not (hasKey $units $unit)) -}}
+{{- fail (printf "Cannot read %s %q as a memory quantity; use a byte quantity or an SI/binary suffix" .name $quantity) -}}
+{{- end -}}
+{{- divf (mulf ($number | float64) (index $units $unit)) 1048576 -}}
+{{- end -}}
+
+{{/*
+JVM heap in MiB: memory * javaHeapMemoryFraction / 100, rounded down.
+Usage: {{ include "common.sizing.jvm.heapMi" (dict "memory" "5Gi" "javaHeapMemoryFraction" "60" "name" "elasticsearch.resources.requests.memory" "override" "elasticsearch.esJavaOpts") }}
+*/}}
+{{- define "common.sizing.jvm.heapMi" -}}
+{{- if not .memory -}}
+{{- fail (printf "Cannot derive the Java heap without %s; set it or set %s explicitly" .name .override) -}}
+{{- end -}}
+{{- $memoryMi := include "common.sizing.memoryToMi" (dict "quantity" .memory "name" .name) | float64 -}}
+{{- $heapMi := divf (mulf $memoryMi (.javaHeapMemoryFraction | float64)) 100 | floor | int -}}
+{{- if lt $heapMi 1 -}}
+{{- fail (printf "%s %s is too small to derive a Java heap; raise it or set %s explicitly" .name (.memory | toString) .override) -}}
+{{- end -}}
+{{- $heapMi -}}
+{{- end -}}

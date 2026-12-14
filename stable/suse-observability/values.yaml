@@ -2602,7 +2602,7 @@ elasticsearch:
   # elasticsearch.imageTag -- Elasticsearch image tag. Updated by updatecli.
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
   imageTag: "8.19.26-so8"
-  # elasticsearch.esJavaOpts -- JVM options of the Elasticsearch nodes, mainly the heap (`-Xmx`/`-Xms`). When unset, the sizing profile sets `-Xmx1500m -Xms1500m` on `trial`, `10-nonha` and `20-nonha` and `-Xmx3g -Xms3g` otherwise, each with `-Des.allow_insecure_settings=true`. A value replaces these options entirely: keep `-Des.allow_insecure_settings=true`, which backups need, and raise the `elasticsearch.resources` memory with the heap.
+  # elasticsearch.esJavaOpts -- JVM options of the Elasticsearch nodes, mainly the heap (`-Xmx`/`-Xms`). When unset, the heap is derived from the `elasticsearch.resources` memory request and `-Des.allow_insecure_settings=true` is added. A value replaces the derived heap; `-Des.allow_insecure_settings=true`, which backups need, is added unless the value sets it.
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
   esJavaOpts: null
   # elasticsearch.replicas -- Number of Elasticsearch replicas.
@@ -3125,9 +3125,9 @@ zookeeper:
   # zookeeper.resources -- Resource allocation for ZooKeeper pods. Fields left unset are taken from the sizing profile.
   # @section -- Public
   resources: {}
-  # zookeeper.heapSize -- ZooKeeper Java heap size in MB (`ZK_SERVER_HEAP`). Ignored on the `4000-ha` profile, which sets 512. Raise `zookeeper.resources` memory with it.
+  # zookeeper.heapSize -- ZooKeeper Java heap size in MB (`ZK_SERVER_HEAP`). When unset, it is derived from the `zookeeper.resources` memory limit. `400`, the former default, is treated as unset.
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-  heapSize: 400
+  heapSize: null
   # zookeeper.replicaCount -- Default amount of Zookeeper replicas to provision. When unset, the sizing profile sets it.
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
   replicaCount: null
