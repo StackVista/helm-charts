@@ -1223,6 +1223,49 @@ func indexOf[T comparable](items []T, item T) int {
 	return -1
 }
 
+// cAdvisor series match their Pod by UID, so a Pod recreated under the same name is not given its predecessor's metadata.
+func TestNodeCollectorCadvisorPodUID(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	var rule map[string]any
+	for _, r := range relabelRules(nodeCollectorScrapes(config)["prometheus/cadvisor"]) {
+		if r["target_label"] == "sts_cgroup_pod_uid" {
+			rule = r
+		}
+	}
+	require.NotNil(t, rule)
+	assert.Equal(t, []any{"id"}, rule["source_labels"])
+	pattern := regexp.MustCompile("^(?:" + rule["regex"].(string) + ")$")
+	// The collector unescapes $$ before Prometheus expands the groups.
+	replacement := strings.ReplaceAll(rule["replacement"].(string), "$$", "$")
+	uid := func(id string) string {
+		if !pattern.MatchString(id) {
+			return ""
+		}
+		return pattern.ReplaceAllString(id, replacement)
+	}
+	const want = "0d3b5c1e-7f2a-4c9b-8e61-2a4f9c7d1b30"
+	for _, id := range []string{
+		"/kubepods.slice/kubepods-burstable.slice/kubepods-burstable-pod0d3b5c1e_7f2a_4c9b_8e61_2a4f9c7d1b30.slice/cri-containerd-4f1e9c2b7a6d.scope",
+		"/kubelet.slice/kubelet-kubepods.slice/kubelet-kubepods-besteffort.slice/kubelet-kubepods-besteffort-pod0d3b5c1e_7f2a_4c9b_8e61_2a4f9c7d1b30.slice/cri-containerd-4f1e9c2b7a6d.scope",
+		"/kubepods.slice/kubepods-pod0d3b5c1e_7f2a_4c9b_8e61_2a4f9c7d1b30.slice/crio-4f1e9c2b7a6d.scope",
+		"/kubepods/burstable/pod0d3b5c1e-7f2a-4c9b-8e61-2a4f9c7d1b30/4f1e9c2b7a6d",
+		"/kubepods/pod0d3b5c1e-7f2a-4c9b-8e61-2a4f9c7d1b30",
+	} {
+		assert.Equal(t, want, uid(id), id)
+	}
+	for _, id := range []string{
+		"/kubepods/burstable/pod5c8f2e1a9b3d4c7e6f0a1b2c3d4e5f6a/4f1e9c2b7a6d",
+		"/system.slice/containerd.service",
+		"/",
+	} {
+		assert.Empty(t, uid(id), id)
+	}
+
+	statements := transformStatements(config, "transform/scrape-pod")
+	assert.Contains(t, statements, `set(attributes["k8s.pod.uid"], attributes["sts_cgroup_pod_uid"]) where attributes["k8s.pod.name"] != nil and attributes["sts_cgroup_pod_uid"] != nil`)
+	assert.Contains(t, statements, `delete_key(attributes, "sts_cgroup_pod_uid")`)
+}
+
 func TestNodeCollectorScrapedSeriesEnrichedPerPod(t *testing.T) {
 	resources := renderNodeCollector(t, "values/node-collector-enabled.yaml")
 	config := nodeCollectorConfigFrom(t, resources)
@@ -1238,7 +1281,7 @@ func TestNodeCollectorScrapedSeriesEnrichedPerPod(t *testing.T) {
 
 	groupByAttrs, ok := config.Processors["groupbyattrs/pod"].(map[string]any)
 	require.True(t, ok)
-	assert.Equal(t, []any{"k8s.namespace.name", "k8s.pod.name", "k8s.container.name"}, groupByAttrs["keys"])
+	assert.Equal(t, []any{"k8s.namespace.name", "k8s.pod.name", "k8s.pod.uid", "k8s.container.name"}, groupByAttrs["keys"])
 
 	k8sAttributes := config.Processors["k8sattributes"].(map[string]any)
 	assert.Contains(t, k8sAttributes["pod_association"], map[string]any{"sources": []any{

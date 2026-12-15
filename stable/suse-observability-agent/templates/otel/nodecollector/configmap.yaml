@@ -247,6 +247,12 @@ data:
                 - source_labels: [__name__, pod]
                   regex: container_network_.+;
                   action: drop
+                # Pod UID from the cgroup path (systemd uses _ for -), so series match their Pod by UID rather than by a name a replacement may reuse.
+                # Static Pods use an undashed config hash, which k8sattributes cannot match, so they keep matching by name.
+                - source_labels: [id]
+                  regex: .*pod([0-9a-f]{8})[-_]([0-9a-f]{4})[-_]([0-9a-f]{4})[-_]([0-9a-f]{4})[-_]([0-9a-f]{12})([./].*)?
+                  target_label: sts_cgroup_pod_uid
+                  replacement: $$1-$$2-$$3-$$4-$$5
                 - regex: id|image|name
                   action: labeldrop
 
@@ -574,6 +580,8 @@ data:
             statements:
               - set(attributes["k8s.namespace.name"], attributes["namespace"]) where attributes["pod"] != nil and attributes["namespace"] != nil
               - set(attributes["k8s.pod.name"], attributes["pod"]) where attributes["pod"] != nil and attributes["namespace"] != nil
+              - set(attributes["k8s.pod.uid"], attributes["sts_cgroup_pod_uid"]) where attributes["k8s.pod.name"] != nil and attributes["sts_cgroup_pod_uid"] != nil
+              - delete_key(attributes, "sts_cgroup_pod_uid")
               - set(attributes["k8s.container.name"], attributes["container"]) where attributes["k8s.pod.name"] != nil and attributes["container"] != nil and attributes["container"] != ""
               - delete_key(attributes, "container") where attributes["k8s.pod.name"] != nil
               - delete_key(attributes, "pod") where attributes["k8s.pod.name"] != nil
@@ -582,6 +590,7 @@ data:
         keys:
           - k8s.namespace.name
           - k8s.pod.name
+          - k8s.pod.uid
           - k8s.container.name
       transform/pod-level:
         error_mode: ignore
