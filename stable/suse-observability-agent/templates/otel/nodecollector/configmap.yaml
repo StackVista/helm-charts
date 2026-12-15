@@ -1072,8 +1072,9 @@ data:
               # Buckets arrive as <name>:bucket gauges so le keeps its exposed formatting.
               - replace_pattern(metric.name, ":bucket$", "_bucket")
               - replace_pattern(metric.name, "_total$", "") where metric.type == METRIC_DATA_TYPE_SUM and metric.is_monotonic == true
-              - replace_pattern(metric.name, "_total$", "") where metric.type == METRIC_DATA_TYPE_GAUGE and ParseJSON(resource.attributes["sts_ad_type_overrides"])[metric.name] == "counter"
-              - set(metric.name, ParseJSON(resource.attributes["sts_ad_renames"])[metric.name]) where ParseJSON(resource.attributes["sts_ad_renames"])[metric.name] != nil
+              # Indexing a missing key fails the statement, so check the key first.
+              - replace_pattern(metric.name, "_total$", "") where metric.type == METRIC_DATA_TYPE_GAUGE and ContainsValue(Keys(ParseJSON(resource.attributes["sts_ad_type_overrides"])), metric.name) and ParseJSON(resource.attributes["sts_ad_type_overrides"])[metric.name] == "counter"
+              - set(metric.name, ParseJSON(resource.attributes["sts_ad_renames"])[metric.name]) where ContainsValue(Keys(ParseJSON(resource.attributes["sts_ad_renames"])), metric.name)
               - set(metric.name, Concat([resource.attributes["sts_ad_namespace"], metric.name], ".")) where resource.attributes["sts_ad_namespace"] != nil and resource.attributes["sts_ad_namespace"] != ""
           - context: datapoint
             statements:
