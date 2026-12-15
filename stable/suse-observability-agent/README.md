@@ -715,6 +715,7 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | otel.k8sResourceCollector.strategy | object | `{"rollingUpdate":{"maxSurge":1,"maxUnavailable":0},"type":"RollingUpdate"}` | The strategy for the Deployment object. |
 | otel.k8sResourceCollector.tolerations | list | `[]` | Toleration labels for pod assignment. |
 | otel.nodeCollector.affinity | object | `{}` | Affinity settings for pod assignment. |
+| otel.nodeCollector.annotationChecks.enabled | bool | `true` | Run the OpenMetrics checks that Pods declare with `ad.stackstate.com/<container>.check_names`, `.init_configs` and `.instances` (or `.checks`) annotations, as the node agent did. Only `openmetrics` instances with a `prometheus_url` are run, and `%%host%%` is the only template variable. |
 | otel.nodeCollector.collectionInterval | string | `"30s"` | Interval for kubeletstats and hostmetrics collection. |
 | otel.nodeCollector.debug.enabled | bool | `false` | Enable the debug exporter. Leave disabled in production. |
 | otel.nodeCollector.debug.verbosity | string | `"basic"` | Debug exporter verbosity: basic, normal, or detailed. |

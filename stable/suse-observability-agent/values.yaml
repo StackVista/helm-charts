@@ -1002,6 +1002,10 @@ otel:
         # otel.nodeCollector.metrics.uptime.enabled -- Send the uptime check's metric, the host uptime. Disabling the group turns off the hostmetrics system scraper.
         enabled: true
 
+    annotationChecks:
+      # otel.nodeCollector.annotationChecks.enabled -- Run the OpenMetrics checks that Pods declare with `ad.stackstate.com/<container>.check_names`, `.init_configs` and `.instances` (or `.checks`) annotations, as the node agent did. Only `openmetrics` instances with a `prometheus_url` are run, and `%%host%%` is the only template variable.
+      enabled: true
+
     # otel.nodeCollector.useHostNetwork -- Run the collector in the host network namespace.
     useHostNetwork: true
     # otel.nodeCollector.useHostPID -- Run the collector in the host PID namespace. Only needed for the optional per-process scraper.
