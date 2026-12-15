@@ -25,6 +25,8 @@
   "system.cpu.iowait"
   "system.cpu.system"
   "system.cpu.user"
+  "system.fs.file_handles.max"
+  "system.fs.file_handles.used"
   "system.io.rkb_s"
   "system.io.wkb_s"
   "system.load.norm.1"
@@ -65,8 +67,11 @@
   )
   "io" (list
     "system.io.avg_q_sz"
+    "system.io.await"
+    "system.io.r_await"
     "system.io.r_s"
     "system.io.util"
+    "system.io.w_await"
     "system.io.w_s"
   )
   "kubelet" (list
@@ -115,6 +120,8 @@
     "kubernetes.network.tx_dropped"
     "kubernetes.network.tx_errors"
     "kubernetes.node.filesystem.usage"
+    "kubernetes.node.image.filesystem.usage"
+    "kubernetes.node.image.filesystem.usage_pct"
     "kubernetes.pod.resize.pending"
     "kubernetes.pod.terminating.duration"
     "kubernetes.pods.expired"
@@ -219,6 +226,19 @@ data:
         auth_type: serviceAccount
         insecure_skip_verify: {{ .Values.otel.nodeCollector.skipKubeletTLSVerify }}
         ca_file: {{ $kubeletCAFile }}
+{{- if $enabled.kubelet }}
+
+      kubeletsummary:
+        collection_interval: {{ .Values.otel.nodeCollector.collectionInterval }}
+        endpoint: https://${env:KUBE_NODE_IP}:10250
+        auth_type: serviceAccount
+        insecure_skip_verify: {{ .Values.otel.nodeCollector.skipKubeletTLSVerify }}
+        ca_file: {{ $kubeletCAFile }}
+{{- end }}
+
+      filenr:
+        root_path: {{ .Values.otel.nodeCollector.hostRootPath }}
+        collection_interval: {{ .Values.otel.nodeCollector.collectionInterval }}
 
       prometheus/cadvisor:
         config:
@@ -600,6 +620,12 @@ data:
           - context: resource
             statements:
               - set(attributes["sts.pod_level"], true) where (attributes["k8s.pod.uid"] != nil or attributes["k8s.pod.name"] != nil) and attributes["k8s.container.name"] == nil
+      # Agent V2's image_id is the container status imageID, which k8sattributes does not expose. Its kubelet settings match kubeletpodspec's, so the two share one /pods read.
+      k8simageid:
+        endpoint: https://${env:KUBE_NODE_IP}:10250
+        auth_type: serviceAccount
+        insecure_skip_verify: {{ .Values.otel.nodeCollector.skipKubeletTLSVerify }}
+        ca_file: {{ $kubeletCAFile }}
       k8sattributes:
         auth_type: serviceAccount
         passthrough: false
@@ -798,7 +824,54 @@ data:
           # Agent V2's io check rounds its gauges to two decimals.
           - context: datapoint
             statements:
-              - set(value_double, Double(Int(value_double * 100.0 + 0.5)) / 100.0) where IsMatch(metric.name, "^system[.]io[.](avg_q_sz|util)$")
+              - set(value_double, Double(Int(value_double * 100.0 + 0.5)) / 100.0) where IsMatch(metric.name, "^system[.]io[.](avg_q_sz|util|await|r_await|w_await)$")
+{{- if $enabled.io }}
+      # Agent V2's io check: await is the time per completed IO, per direction and in total, in ms.
+      transform/io-await:
+        error_mode: ignore
+        metric_statements:
+          - context: metric
+            statements:
+              - copy_metric(name="sts.io.await.time") where metric.name == "system.disk.operation_time"
+              - copy_metric(name="sts.io.r_await.time") where metric.name == "system.disk.operation_time"
+              - copy_metric(name="sts.io.w_await.time") where metric.name == "system.disk.operation_time"
+              - copy_metric(name="sts.io.await.ops") where metric.name == "system.disk.operations"
+              - copy_metric(name="sts.io.r_await.ops") where metric.name == "system.disk.operations"
+              - copy_metric(name="sts.io.w_await.ops") where metric.name == "system.disk.operations"
+          - context: datapoint
+            statements:
+              - set(value_double, 0.0) where metric.name == "sts.io.r_await.time" and attributes["direction"] != "read"
+              - set(value_double, 0.0) where metric.name == "sts.io.w_await.time" and attributes["direction"] != "write"
+              - set(value_int, 0) where metric.name == "sts.io.r_await.ops" and attributes["direction"] != "read"
+              - set(value_int, 0) where metric.name == "sts.io.w_await.ops" and attributes["direction"] != "write"
+          - context: metric
+            statements:
+              - aggregate_on_attributes("sum", ["device"]) where IsMatch(metric.name, "^sts[.]io[.]")
+          - context: datapoint
+            statements:
+              # Agent V2 divides whole milliseconds; hostmetrics reports seconds.
+              - set(value_double, Double(Int(value_double * 1000.0 + 0.5))) where IsMatch(metric.name, "^sts[.]io[.].+[.]time$")
+              # Agent V2 sends 0 for a device that completed no IO; its time delta is then 0 too, and metricsgeneration drops division by zero.
+              - set(value_int, 1) where IsMatch(metric.name, "^sts[.]io[.].+[.]ops$") and value_int == 0
+      # Needs the metricsgeneration.MatchAttributes feature gate to divide per device.
+      metricsgeneration/io-await:
+        rules:
+          - name: system.io.await
+            type: calculate
+            metric1: sts.io.await.time
+            metric2: sts.io.await.ops
+            operation: divide
+          - name: system.io.r_await
+            type: calculate
+            metric1: sts.io.r_await.time
+            metric2: sts.io.r_await.ops
+            operation: divide
+          - name: system.io.w_await
+            type: calculate
+            metric1: sts.io.w_await.time
+            metric2: sts.io.w_await.ops
+            operation: divide
+{{- end }}
       cumulativetodelta:
         include:
           metrics:
@@ -821,6 +894,7 @@ data:
             - container_pressure_memory_waiting_seconds_total
             - system.disk.io
             - system.disk.operations
+            - system.disk.operation_time
             - system.disk.weighted_io_time
             - system.disk.io_time
             - kubernetes.kubelet.evictions
@@ -998,8 +1072,8 @@ data:
       extensions: [health_check, {{ if .Values.otel.nodeCollector.pprof.enabled }}pprof, {{ end }}bearertokenauth]
       pipelines:
         metrics/native:
-          receivers: [kubeletstats, prometheus/cadvisor, {{ if $enabled.kubelet }}prometheus/kubelet, prometheus/probes, prometheus/slis, {{ end }}hostmetrics]
-          processors: [memory_limiter, transform/scrape-pod, groupbyattrs/pod, transform/pod-level, k8sattributes, transform/node-identity, cumulativetodelta, deltatorate, transform/resource-compat, transform/agent-v2-labels, filter/contract, batch]
+          receivers: [kubeletstats, prometheus/cadvisor, {{ if $enabled.kubelet }}prometheus/kubelet, prometheus/probes, prometheus/slis, kubeletsummary, {{ end }}hostmetrics, filenr]
+          processors: [memory_limiter, transform/scrape-pod, groupbyattrs/pod, transform/pod-level, k8simageid, k8sattributes, transform/node-identity, cumulativetodelta, {{ if $enabled.io }}transform/io-await, metricsgeneration/io-await, {{ end }}deltatorate, transform/resource-compat, transform/agent-v2-labels, filter/contract, batch]
           exporters: [otlphttp/suse-observability{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
         metrics/podspec:
           receivers: [kubeletpodspec]

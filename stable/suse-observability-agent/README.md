@@ -723,7 +723,7 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | otel.nodeCollector.hostRootPath | string | `"/hostfs"` | Mount path of the host root filesystem for hostmetrics. |
 | otel.nodeCollector.image.pullPolicy | string | `"IfNotPresent"` | Container image pull policy. |
 | otel.nodeCollector.image.repository | string | `"stackstate/sts-opentelemetry-collector"` | Base container image repository. |
-| otel.nodeCollector.image.tag | string | `"v0.0.82-agent"` | Container image tag. Uses the strict agent collector BOM image. |
+| otel.nodeCollector.image.tag | string | `"v0.0.84-agent"` | Container image tag. Uses the strict agent collector BOM image. |
 | otel.nodeCollector.kubeletCA.configMapName | string | `""` | Existing ConfigMap holding the CA that signs the kubelet serving certificates, for verification with skipKubeletTLSVerify false. Set one of configMapName, secretName and pemData; without one, the service account CA is used. |
 | otel.nodeCollector.kubeletCA.key | string | `"ca.crt"` | Key of the PEM-encoded CA in the ConfigMap or Secret. |
 | otel.nodeCollector.kubeletCA.pemData | string | `""` | PEM-encoded kubelet CA, instead of an existing ConfigMap or Secret. |

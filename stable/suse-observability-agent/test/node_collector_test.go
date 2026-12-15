@@ -108,17 +108,17 @@ func TestNodeCollectorEnabled(t *testing.T) {
 	assert.Equal(t, "/hostfs", *hostfsMount)
 
 	config := nodeCollectorConfigFrom(t, resources)
-	for _, receiver := range []string{"kubeletstats", "prometheus/cadvisor", "prometheus/kubelet", "prometheus/probes", "prometheus/slis", "hostmetrics"} {
+	for _, receiver := range []string{"kubeletstats", "prometheus/cadvisor", "prometheus/kubelet", "prometheus/probes", "prometheus/slis", "kubeletsummary", "hostmetrics", "filenr"} {
 		assert.Contains(t, config.Receivers, receiver)
 	}
-	for _, processor := range []string{"memory_limiter", "transform/scrape-pod", "groupbyattrs/pod", "transform/pod-level", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/contract", "batch"} {
+	for _, processor := range []string{"memory_limiter", "transform/scrape-pod", "groupbyattrs/pod", "transform/pod-level", "k8simageid", "k8sattributes", "transform/node-identity", "cumulativetodelta", "transform/io-await", "metricsgeneration/io-await", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/contract", "batch"} {
 		assert.Contains(t, config.Processors, processor)
 	}
 	assert.Contains(t, config.Exporters, "otlphttp/suse-observability")
 	assert.Contains(t, config.Exporters, "debug")
 	assert.Contains(t, config.Extensions, "pprof")
 	assert.Contains(t, config.Service.Extensions, "pprof")
-	assert.Equal(t, []string{"memory_limiter", "transform/scrape-pod", "groupbyattrs/pod", "transform/pod-level", "k8sattributes", "transform/node-identity", "cumulativetodelta", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/contract", "batch"},
+	assert.Equal(t, []string{"memory_limiter", "transform/scrape-pod", "groupbyattrs/pod", "transform/pod-level", "k8simageid", "k8sattributes", "transform/node-identity", "cumulativetodelta", "transform/io-await", "metricsgeneration/io-await", "deltatorate", "transform/resource-compat", "transform/agent-v2-labels", "filter/contract", "batch"},
 		config.Service.Pipelines["metrics/native"].Processors)
 	assert.Equal(t, []string{"otlphttp/suse-observability"}, config.Service.Pipelines["metrics/native"].Exporters)
 	assert.Equal(t, []string{"otlphttp/suse-observability"}, config.Service.Pipelines["metrics/self"].Exporters)
@@ -355,7 +355,7 @@ func TestNodeCollectorKubeletSystemContainers(t *testing.T) {
 		assert.True(t, kept.MatchString(name), name)
 		assert.True(t, host.MatchString(name), name)
 	}
-	for _, name := range []string{"k8s.node.system_container.cpu.usage", "kubernetes.node.filesystem.usage_pct", "kubernetes.node.image.filesystem.usage", "kubernetes.kubelet.memory.rss"} {
+	for _, name := range []string{"k8s.node.system_container.cpu.usage", "kubernetes.node.filesystem.usage_pct", "kubernetes.kubelet.memory.rss"} {
 		assert.False(t, kept.MatchString(name), name)
 	}
 }
@@ -899,7 +899,7 @@ func TestNodeCollectorSystemRows(t *testing.T) {
 	for _, metric := range []string{"system.memory.limit", "system.linux.memory.available"} {
 		assert.Equal(t, map[string]any{"enabled": true}, memory[metric], metric)
 	}
-	assert.Contains(t, resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0].Args, "--feature-gates=-receiver.hostmetricsreceiver.UseLinuxMemAvailable")
+	assert.Contains(t, resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0].Args, "--feature-gates=-receiver.hostmetricsreceiver.UseLinuxMemAvailable,metricsgeneration.MatchAttributes")
 
 	deltas := config.Processors["cumulativetodelta"].(map[string]any)["include"].(map[string]any)["metrics"].([]any)
 	rates := config.Processors["deltatorate"].(map[string]any)["metrics"].([]any)
@@ -1036,7 +1036,7 @@ func TestNodeCollectorIORows(t *testing.T) {
 		`set(value_double, 0.0) where metric.name == "system.io.r_s" and attributes["direction"] != "read"`,
 		`aggregate_on_attributes("sum", ["device", "device_name"]) where IsMatch(metric.name, "^system[.]io[.]([rw]kb_s|[rw]_s)$")`,
 		`scale_metric(0.9765625) where metric.name == "system.io.avg_q_sz"`,
-		`set(value_double, Double(Int(value_double * 100.0 + 0.5)) / 100.0) where IsMatch(metric.name, "^system[.]io[.](avg_q_sz|util)$")`,
+		`set(value_double, Double(Int(value_double * 100.0 + 0.5)) / 100.0) where IsMatch(metric.name, "^system[.]io[.](avg_q_sz|util|await|r_await|w_await)$")`,
 	}
 	for i, statement := range ordered {
 		at := indexOf(statements, any(statement))
@@ -1066,7 +1066,7 @@ func TestNodeCollectorIORows(t *testing.T) {
 		assert.True(t, kept.MatchString(name), name)
 		assert.True(t, host.MatchString(name), name)
 	}
-	for _, name := range []string{"system.io.await", "system.io.r_await", "system.io.w_await", "system.disk.operations", "system.disk.io_time"} {
+	for _, name := range []string{"sts.io.await.time", "sts.io.await.ops", "system.disk.operations", "system.disk.operation_time", "system.disk.io_time"} {
 		assert.False(t, kept.MatchString(name), name)
 	}
 }
@@ -1204,7 +1204,8 @@ func TestNodeCollectorCadvisorKeepsMappedSeriesOnly(t *testing.T) {
 func TestNodeCollectorPodLevelResourcesWithoutContainer(t *testing.T) {
 	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
 	processors := config.Service.Pipelines["metrics/native"].Processors
-	assert.Less(t, indexOf(processors, "transform/pod-level"), indexOf(processors, "k8sattributes"))
+	assert.Less(t, indexOf(processors, "transform/pod-level"), indexOf(processors, "k8simageid"))
+	assert.Less(t, indexOf(processors, "k8simageid"), indexOf(processors, "k8sattributes"))
 	assert.Contains(t, transformStatements(config, "transform/pod-level"),
 		`set(attributes["sts.pod_level"], true) where (attributes["k8s.pod.uid"] != nil or attributes["k8s.pod.name"] != nil) and attributes["k8s.container.name"] == nil`)
 	statements := transformStatements(config, "transform/agent-v2-labels")
@@ -1272,7 +1273,8 @@ func TestNodeCollectorScrapedSeriesEnrichedPerPod(t *testing.T) {
 	processors := config.Service.Pipelines["metrics/native"].Processors
 	assert.Less(t, indexOf(processors, "transform/scrape-pod"), indexOf(processors, "groupbyattrs/pod"))
 	assert.Less(t, indexOf(processors, "groupbyattrs/pod"), indexOf(processors, "transform/pod-level"))
-	assert.Less(t, indexOf(processors, "transform/pod-level"), indexOf(processors, "k8sattributes"))
+	assert.Less(t, indexOf(processors, "transform/pod-level"), indexOf(processors, "k8simageid"))
+	assert.Less(t, indexOf(processors, "k8simageid"), indexOf(processors, "k8sattributes"))
 
 	statements := transformStatements(config, "transform/scrape-pod")
 	assert.Contains(t, statements, `set(attributes["k8s.pod.name"], attributes["pod"]) where attributes["pod"] != nil and attributes["namespace"] != nil`)
@@ -1303,7 +1305,7 @@ func TestNodeCollectorScrapedSeriesEnrichedPerPod(t *testing.T) {
 	}
 	assert.True(t, found, "node collector needs replicasets to resolve deployment owners")
 
-	assert.True(t, strings.HasSuffix(resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0].Image, ":v0.0.82-agent"))
+	assert.True(t, strings.HasSuffix(resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0].Image, ":v0.0.84-agent"))
 }
 
 // The pod provider's series keep Agent V2's tagger cardinality: k8sattributes would add container.id to
@@ -1334,7 +1336,7 @@ func TestNodeCollectorPodSpecPipeline(t *testing.T) {
 	}
 
 	container := resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0]
-	assert.True(t, strings.HasSuffix(container.Image, ":v0.0.82-agent"), container.Image)
+	assert.True(t, strings.HasSuffix(container.Image, ":v0.0.84-agent"), container.Image)
 }
 
 // The node agent sent to the platform through global.proxy.url and trusted global.customCertificates;
@@ -1381,7 +1383,7 @@ var nodeCollectorTier1 = []string{
 	"container.pid.thread_count", "kubernetes.kubelet.volume.stats.available_bytes", "kubernetes.kubelet.volume.stats.capacity_bytes",
 	"kubernetes.kubelet.volume.stats.inodes", "kubernetes.kubelet.volume.stats.inodes_used", "kubernetes.kubelet.volume.stats.used_bytes",
 	"kubernetes.memory.limits", "system.cpu.idle", "system.cpu.iowait",
-	"system.cpu.system", "system.cpu.user", "system.io.rkb_s",
+	"system.cpu.system", "system.cpu.user", "system.fs.file_handles.max", "system.fs.file_handles.used", "system.io.rkb_s",
 	"system.io.wkb_s", "system.load.norm.1", "system.load.norm.15",
 	"system.load.norm.5", "system.mem.buffered", "system.mem.cached",
 	"system.mem.total", "system.mem.usable", "system.mem.used",
@@ -1406,7 +1408,7 @@ var nodeCollectorTier2 = map[string][]string{
 		"system.fs.inodes.free", "system.fs.inodes.total", "system.fs.inodes.used",
 	},
 	"io": {
-		"system.io.avg_q_sz", "system.io.r_s", "system.io.util", "system.io.w_s",
+		"system.io.avg_q_sz", "system.io.await", "system.io.r_await", "system.io.r_s", "system.io.util", "system.io.w_await", "system.io.w_s",
 	},
 	"kubelet": {
 		"kubernetes.containers.last_state.terminated", "kubernetes.containers.last_state.waiting",
@@ -1433,6 +1435,7 @@ var nodeCollectorTier2 = map[string][]string{
 		"kubernetes.network.tx_dropped", "kubernetes.network.tx_errors",
 		"kubernetes.kubelet.cpu.usage", "kubernetes.kubelet.memory.usage", "kubernetes.runtime.cpu.usage",
 		"kubernetes.runtime.memory.usage", "kubernetes.node.filesystem.usage",
+		"kubernetes.node.image.filesystem.usage", "kubernetes.node.image.filesystem.usage_pct",
 		"kubernetes.pod.resize.pending", "kubernetes.pod.terminating.duration",
 		"kubernetes.pods.expired", "kubernetes.pods.running",
 		"kubernetes.readiness_probe.failure.total", "kubernetes.readiness_probe.success.total",
@@ -1483,7 +1486,7 @@ func TestNodeCollectorMetricGroupsDefault(t *testing.T) {
 		}
 	}
 	assert.Nil(t, podSpecGroupDrops(t, config))
-	assert.Equal(t, []string{"kubeletstats", "prometheus/cadvisor", "prometheus/kubelet", "prometheus/probes", "prometheus/slis", "hostmetrics"}, config.Service.Pipelines["metrics/native"].Receivers)
+	assert.Equal(t, []string{"kubeletstats", "prometheus/cadvisor", "prometheus/kubelet", "prometheus/probes", "prometheus/slis", "kubeletsummary", "hostmetrics", "filenr"}, config.Service.Pipelines["metrics/native"].Receivers)
 }
 
 // Disabling a group removes exactly its rows, from the native allowlist and from the pod-spec pipeline.
@@ -1535,8 +1538,10 @@ func TestNodeCollectorMetricGroupsAllDisabled(t *testing.T) {
 		}
 	}
 
-	assert.Equal(t, []string{"kubeletstats", "prometheus/cadvisor", "hostmetrics"}, config.Service.Pipelines["metrics/native"].Receivers)
-	for _, receiver := range []string{"prometheus/kubelet", "prometheus/probes", "prometheus/slis"} {
+	assert.Equal(t, []string{"kubeletstats", "prometheus/cadvisor", "hostmetrics", "filenr"}, config.Service.Pipelines["metrics/native"].Receivers)
+	assert.NotContains(t, config.Service.Pipelines["metrics/native"].Processors, "transform/io-await")
+	assert.NotContains(t, config.Service.Pipelines["metrics/native"].Processors, "metricsgeneration/io-await")
+	for _, receiver := range []string{"prometheus/kubelet", "prometheus/probes", "prometheus/slis", "kubeletsummary"} {
 		assert.NotContains(t, config.Receivers, receiver)
 	}
 	assert.Contains(t, config.Receivers, "kubeletpodspec")
@@ -1557,4 +1562,45 @@ func TestNodeCollectorMetricGroupUnknown(t *testing.T) {
 	})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "otel.nodeCollector.metrics.network is not a metric group. The groups are container, cpu, disk, io, kubelet, uptime.")
+}
+
+// Agent V2's file_handle, io await, image filesystem and image_id come from the collector's own components.
+func TestNodeCollectorAgentV2Components(t *testing.T) {
+	config := nodeCollectorConfigFrom(t, renderNodeCollector(t, "values/node-collector-enabled.yaml"))
+	assert.Equal(t, "/hostfs", config.Receivers["filenr"].(map[string]any)["root_path"])
+
+	podspec := config.Receivers["kubeletpodspec"].(map[string]any)
+	for _, component := range []map[string]any{config.Receivers["kubeletsummary"].(map[string]any), config.Processors["k8simageid"].(map[string]any)} {
+		for _, key := range []string{"endpoint", "auth_type", "insecure_skip_verify", "ca_file"} {
+			assert.Equal(t, podspec[key], component[key], key)
+		}
+	}
+	assert.NotContains(t, config.Processors["k8simageid"], "wait_for_metadata")
+
+	deltas := config.Processors["cumulativetodelta"].(map[string]any)["include"].(map[string]any)["metrics"].([]any)
+	rates := config.Processors["deltatorate"].(map[string]any)["metrics"].([]any)
+	assert.Contains(t, deltas, "system.disk.operation_time")
+	assert.NotContains(t, rates, "system.disk.operation_time")
+	processors := config.Service.Pipelines["metrics/native"].Processors
+	assert.Less(t, indexOf(processors, "cumulativetodelta"), indexOf(processors, "transform/io-await"))
+	assert.Less(t, indexOf(processors, "transform/io-await"), indexOf(processors, "metricsgeneration/io-await"))
+	assert.Less(t, indexOf(processors, "metricsgeneration/io-await"), indexOf(processors, "deltatorate"))
+	var generated []string
+	for _, rule := range config.Processors["metricsgeneration/io-await"].(map[string]any)["rules"].([]any) {
+		r := rule.(map[string]any)
+		assert.Equal(t, "divide", r["operation"])
+		generated = append(generated, r["name"].(string))
+	}
+	assert.Equal(t, []string{"system.io.await", "system.io.r_await", "system.io.w_await"}, generated)
+	assert.Contains(t, transformStatements(config, "transform/io-await"), `set(value_int, 1) where IsMatch(metric.name, "^sts[.]io[.].+[.]ops$") and value_int == 0`)
+
+	kept := contractAllowlist(t, config)
+	host := hostSeriesPattern(t, config)
+	for _, name := range []string{"system.fs.file_handles.used", "system.fs.file_handles.max", "kubernetes.node.image.filesystem.usage", "kubernetes.node.image.filesystem.usage_pct", "system.io.await"} {
+		assert.True(t, kept.MatchString(name), name)
+		assert.True(t, host.MatchString(name), name)
+	}
+	for _, name := range []string{"system.fs.file_handles.allocated", "system.fs.file_handles.allocated_unused", "system.fs.file_handles.in_use"} {
+		assert.False(t, kept.MatchString(name), name)
+	}
 }
