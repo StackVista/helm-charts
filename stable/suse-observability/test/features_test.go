@@ -277,6 +277,7 @@ func TestFeaturesOtelLogsDefault(t *testing.T) {
 	require.True(t, ok, "Collector configmap should exist")
 	assert.NotContains(t, collectorConfig.Data["relay"], "logs/clickhouse")
 	assert.NotContains(t, collectorConfig.Data["relay"], "create_logs_table")
+	assert.NotContains(t, collectorConfig.Data["relay"], "trace_storage_format")
 }
 
 func TestFeaturesOtelLogsEnabledSplit(t *testing.T) {
@@ -309,6 +310,7 @@ func TestFeaturesOtelLogsEnabledSplit(t *testing.T) {
 	collectorConfig, ok := resources.ConfigMaps["suse-observability-otel-collector-statefulset"]
 	require.True(t, ok, "Collector configmap should exist")
 	assert.Contains(t, collectorConfig.Data["relay"], "logs/clickhouse")
+	assert.Contains(t, collectorConfig.Data["relay"], "trace_storage_format: typed_v1")
 
 	receiverDeployment, ok := resources.Deployments["suse-observability-receiver"]
 	require.True(t, ok, "Receiver deployment should exist")
@@ -352,6 +354,10 @@ func TestFeaturesOtelLogsEnabledNonSplit(t *testing.T) {
 	expected := corev1.EnvVar{Name: "CONFIG_FORCE_stackstate_featureSwitches_otelLogs", Value: "true"}
 	assert.Contains(t, deployment.Spec.Template.Spec.Containers[0].Env, expected, "Server deployment should have otelLogs feature flag enabled")
 	assert.Contains(t, envNames(deployment.Spec.Template.Spec.Containers[0].Env), "CONFIG_FORCE_stackstate_logs_retentionDays")
+
+	collectorConfig, ok := resources.ConfigMaps["suse-observability-otel-collector-statefulset"]
+	require.True(t, ok, "Collector configmap should exist")
+	assert.Contains(t, collectorConfig.Data["relay"], "trace_storage_format: typed_v1")
 
 	collectorEndpoint := corev1.EnvVar{
 		Name:  "CONFIG_FORCE_stackstate_receiver_otelCollector_endpoint",

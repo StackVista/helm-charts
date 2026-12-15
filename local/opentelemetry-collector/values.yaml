@@ -5,6 +5,7 @@ global:
   # Labels to apply to all resources
   commonLabels: {}
   # global.features -- Feature switches for SUSE Observability.
+  # experimentalOtelLogs also selects typed trace storage; coordinate backend and collector versions.
   features: {}
   # Wait image for init containers
   wait:

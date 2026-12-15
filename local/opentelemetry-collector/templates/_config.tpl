@@ -6,10 +6,22 @@
 {{- if (.Values.global.features).experimentalOtelLogs }}
 {{- $logsExporter := mustMergeOverwrite (deepCopy (index $config.exporters "clickhousests")) (include "opentelemetry-collector.otelLogsExporter" . | fromYaml) }}
 {{- $_ := set $config.exporters "clickhousests/logs" $logsExporter }}
+{{- $traceExporter := mustMergeOverwrite (deepCopy (index $config.exporters "clickhousests")) (include "opentelemetry-collector.typedTraceExporter" . | fromYaml) }}
+{{- $_ := set $config.exporters "clickhousests" $traceExporter }}
 {{- $config = mustMergeOverwrite $config (include "opentelemetry-collector.otelLogsConfig" . | fromYaml) }}
 {{- end }}
 {{- $config | toYaml }}
 {{- end }}
+{{- end }}
+
+{{/*
+The backend and collector must select the same single trace format. These keys
+require the typed-span writer image and remain absent while the flag is disabled.
+*/}}
+{{- define "opentelemetry-collector.typedTraceExporter" -}}
+trace_storage_format: typed_v1
+create_traces_table: false
+create_resources_table: false
 {{- end }}
 
 {{/*
