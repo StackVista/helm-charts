@@ -33,11 +33,11 @@ limits:
 {{- else if eq $profile "4000-ha" }}
 requests:
   cpu: 1000m
-  memory: 768Mi
+  memory: 820Mi
   ephemeral-storage: "1Mi"
 limits:
   cpu: 1500m
-  memory: 768Mi
+  memory: 820Mi
   ephemeral-storage: "1Gi"
 {{- else }}
 requests:
@@ -88,15 +88,14 @@ Returns: Resolved replica count (callers pipe to | int as needed)
 {{- end }}
 
 {{/*
-Get zookeeper heapSize based on sizing profile
-Usage: {{ include "common.sizing.zookeeper.heapSize" . }}
+Get the ZooKeeper heap in MiB derived from the evaluated resources.
+ZK_SERVER_HEAP only sets -Xmx, so it follows the limit.
+Usage: {{ include "common.sizing.zookeeper.heapSize" (dict "resources" $evaluatedResources "context" .) }}
 */}}
 {{- define "common.sizing.zookeeper.heapSize" -}}
-{{- if and .Values.global .Values.global.suseObservability .Values.global.suseObservability.sizing .Values.global.suseObservability.sizing.profile -}}
-{{- $profile := .Values.global.suseObservability.sizing.profile -}}
-{{- if eq $profile "4000-ha" }}512
-{{- end }}
-{{- end }}
+{{- $resources := .resources | default dict -}}
+{{- $memory := dig "limits" "memory" (dig "requests" "memory" "" $resources) $resources -}}
+{{- include "common.sizing.jvm.heapMi" (dict "memory" $memory "javaHeapMemoryFraction" "62.5" "name" "zookeeper.resources.limits.memory" "override" "zookeeper.heapSize") -}}
 {{- end }}
 
 {{/*

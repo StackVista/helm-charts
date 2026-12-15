@@ -83,7 +83,7 @@ Internal dependency of the suse-observability chart; not supported as a standalo
 | global.imagePullSecrets | list | `[]` |  |
 | global.imageRegistry | string | `""` |  |
 | global.storageClass | string | `""` |  |
-| heapSize | int | `400` |  |
+| heapSize | string | `nil` |  |
 | hostAliases | list | `[]` |  |
 | image.debug | bool | `false` |  |
 | image.pullPolicy | string | `"IfNotPresent"` |  |
