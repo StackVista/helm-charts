@@ -1,0 +1,7 @@
+global:
+  extraEnv:
+    open:
+      TENANT: acme
+      TRICKY: 'a"b\c$d<e>'
+    secret:
+      TOKEN: s3cret

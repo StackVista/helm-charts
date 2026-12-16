@@ -179,36 +179,50 @@ func TestNodeCollectorAnnotationChecksTemplate(t *testing.T) {
 
 // %%env_<NAME>%% resolves from global.extraEnv, as Agent V2 resolved it from its own environment.
 func TestNodeCollectorAnnotationChecksEnvironmentVariables(t *testing.T) {
+	tricky := `a"b\c$d<e>`
 	output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability-agent", &helm.Options{
-		ValuesFiles: []string{"values/minimal.yaml", "values/node-collector-enabled.yaml"},
-		SetValues:   map[string]string{"global.extraEnv.secret.TOKEN": "s3cret", "global.extraEnv.open.TENANT": "acme"},
+		ValuesFiles: []string{"values/minimal.yaml", "values/node-collector-enabled.yaml", "values/node-collector-extra-env.yaml"},
 	})
 	resources := helmtestutil.NewKubernetesResources(t, output)
-	env := resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0].Env
-	names := map[string]bool{}
-	for _, e := range env {
-		names[e.Name] = true
-		if e.Name == "TOKEN" {
-			require.NotNil(t, e.ValueFrom)
-			assert.Equal(t, "TOKEN", e.ValueFrom.SecretKeyRef.Key)
+	pod := resources.DaemonSets[nodeCollectorName].Spec.Template.Spec
+	var secretVolume bool
+	for _, v := range pod.Volumes {
+		if v.Name == "extra-env" {
+			secretVolume = true
+			require.NotNil(t, v.Secret)
+			require.Len(t, v.Secret.Items, 1, "only the global.extraEnv.secret keys")
+			assert.Equal(t, "TOKEN", v.Secret.Items[0].Key)
 		}
 	}
-	assert.True(t, names["TOKEN"] && names["TENANT"], "global.extraEnv reaches the collector")
+	assert.True(t, secretVolume)
 
 	config := nodeCollectorConfigFrom(t, resources)
 	scrapeConfigs := config.Receivers["receiver_creator/ad"].(map[string]any)["receivers"].(map[string]any)["prometheus/ad"].(map[string]any)["config"].(map[string]any)["config"].(map[string]any)["scrape_configs"].(string)
-	assert.Contains(t, scrapeConfigs, `"TENANT": "${env:TENANT}", "TOKEN": "${env:TOKEN}"`)
-	assert.NotContains(t, scrapeConfigs, "s3cret", "secret values stay out of the ConfigMap")
+	assert.NotContains(t, scrapeConfigs, "s3cret", "secret values stay out of the collector config")
+	assert.NotContains(t, scrapeConfigs, "${env:", "values are not expanded into the expression at load")
 
-	rule, program := annotationExpressions(t, config, "${env:TOKEN}", "s3cret", "${env:TENANT}", "acme")
+	// The collector unescapes $$ when it loads the config.
+	rule, program := annotationExpressions(t, config, "$$", "$")
 	jobs := scrapeJobs(t, rule, program, "app", v1Check("app", `["openmetrics"]`,
-		`[ { "prometheus_url": "https://%%host%%:443/metrics", "namespace": "rancher", "extra_headers": { "Authorization": "Bearer %%env_TOKEN%%", "X-Tenant": "%%env_TENANT%%" } } ]`))
+		`[ { "prometheus_url": "https://%%host%%:443/metrics?tenant=%%env_TENANT%%&match[]=up&match[]=go", "namespace": "rancher", "extra_headers": { "Authorization": "Bearer %%env_TOKEN%%", "X-Tenant": "%%env_TENANT%%", "X-Tricky": "%%env_TRICKY%%" } } ]`))
 	require.Len(t, jobs, 1)
-	assert.Equal(t, map[string]any{"type": "Bearer", "credentials": "s3cret"}, jobs[0]["authorization"])
-	assert.Equal(t, map[string]any{"X-Tenant": map[string]any{"values": []any{"acme"}}}, jobs[0]["http_headers"])
+	assert.Equal(t, "/metrics", jobs[0]["metrics_path"])
+	assert.Equal(t, map[string]any{"tenant": []any{"acme"}, "match[]": []any{"up", "go"}}, jobs[0]["params"])
+	assert.Equal(t, map[string]any{"type": "Bearer", "credentials_file": "/etc/extra-env/TOKEN"}, jobs[0]["authorization"])
+	assert.Equal(t, map[string]any{
+		"X-Tenant": map[string]any{"values": []any{"acme"}},
+		"X-Tricky": map[string]any{"values": []any{tricky}},
+	}, jobs[0]["http_headers"])
+
+	jobs = scrapeJobs(t, rule, program, "app", v1Check("app", `["openmetrics"]`,
+		`[ { "prometheus_url": "http://%%host%%:9100/metrics", "extra_headers": { "X-Api-Key": "%%env_TOKEN%%", "Authorization": "Token literal" } } ]`))
+	require.Len(t, jobs, 1)
+	assert.Equal(t, map[string]any{"X-Api-Key": map[string]any{"files": []any{"/etc/extra-env/TOKEN"}}}, jobs[0]["http_headers"])
+	assert.Equal(t, map[string]any{"type": "Token", "credentials": "literal"}, jobs[0]["authorization"])
 
 	plain := scrapeJobs(t, rule, program, "app", v1Check("app", `["openmetrics"]`, `[ { "prometheus_url": "http://%%host%%:9100/metrics" } ]`))
 	require.Len(t, plain, 1)
-	assert.NotContains(t, plain[0], "authorization")
-	assert.NotContains(t, plain[0], "http_headers")
+	for _, key := range []string{"authorization", "http_headers", "params"} {
+		assert.NotContains(t, plain[0], key)
+	}
 }

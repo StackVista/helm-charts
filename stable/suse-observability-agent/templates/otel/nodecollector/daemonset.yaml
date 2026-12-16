@@ -163,6 +163,11 @@ spec:
               mountPath: /etc/kubelet-ca
               readOnly: true
             {{- end }}
+            {{- if and .Values.otel.nodeCollector.annotationChecks.enabled .Values.global.extraEnv.secret }}
+            - name: extra-env
+              mountPath: {{ include "stackstate-k8s-agent.nodeCollector.extraEnvSecretDir" . | trimSuffix "/" }}
+              readOnly: true
+            {{- end }}
       volumes:
         - name: config
           configMap:
@@ -171,6 +176,16 @@ spec:
           hostPath:
             path: /
         {{- include "stackstate-k8s-agent.customCertificates.volume" . | nindent 8 }}
+        {{- if and .Values.otel.nodeCollector.annotationChecks.enabled .Values.global.extraEnv.secret }}
+        - name: extra-env
+          secret:
+            secretName: {{ include "stackstate-k8s-agent.secret.internal.name" . }}
+            items:
+              {{- range $key, $_ := .Values.global.extraEnv.secret }}
+              - key: {{ $key }}
+                path: {{ $key }}
+              {{- end }}
+        {{- end }}
         {{- with .Values.otel.nodeCollector.kubeletCA }}
         {{- if .secretName }}
         - name: kubelet-ca
