@@ -220,6 +220,12 @@ func TestNodeCollectorAnnotationChecksEnvironmentVariables(t *testing.T) {
 	assert.Equal(t, map[string]any{"X-Api-Key": map[string]any{"files": []any{"/etc/extra-env/TOKEN"}}}, jobs[0]["http_headers"])
 	assert.Equal(t, map[string]any{"type": "Token", "credentials": "literal"}, jobs[0]["authorization"])
 
+	jobs = scrapeJobs(t, rule, program, "app", v1Check("app", `["openmetrics"]`,
+		`[ { "prometheus_url": "http://%%host%%:9100/metrics", "extra_headers": { "Authorization": "Basic dXNlcjpwYTpzcw==" } } ]`))
+	require.Len(t, jobs, 1)
+	assert.Equal(t, map[string]any{"username": "user", "password": "pa:ss"}, jobs[0]["basic_auth"])
+	assert.NotContains(t, jobs[0], "authorization")
+
 	plain := scrapeJobs(t, rule, program, "app", v1Check("app", `["openmetrics"]`, `[ { "prometheus_url": "http://%%host%%:9100/metrics" } ]`))
 	require.Len(t, plain, 1)
 	for _, key := range []string{"authorization", "http_headers", "params"} {
