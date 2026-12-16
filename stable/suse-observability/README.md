@@ -27,10 +27,12 @@ Current chart version is `2.13.2-pre.97`
 
 ## Experimental log archive
 
-Set `global.features.experimentalOtelLogs` and
-`opentelemetry-collector.logArchive.enabled` to enable archive writes in the
-existing Collector. Use a Collector image that includes the `awss3` exporter and
-`stsarchiveparquet` encoding extension. Supply an existing bucket and its region. The
+Set `global.features.experimentalOtelLogs`, `global.features.experimentalOtelLogArchive`
+and `opentelemetry-collector.logArchive.enabled` to `true` for archive writes.
+The archive flag defaults to `false`. Turn it off to disable archive writes
+and ClickHouse archive reads while keeping hot log ingestion enabled.
+Use a Collector image that includes the `awss3` exporter and `stsarchiveparquet`
+encoding extension. Supply an existing bucket and its region. The
 `prefix` setting defaults to `logs`. Use a distinct prefix per installation
 when sharing a bucket. The Collector uses the AWS SDK credential chain by default. For static writer
 credentials, set `opentelemetry-collector.logArchive.fromExternalSecret` to the
@@ -1149,8 +1151,8 @@ Values are documented by support level.
 | opentelemetry-collector.ingress | Ingress for the OpenTelemetry collector OTLP endpoints: `enabled`, `annotations`, `ingressClassName`, `hosts` (each path takes `path`, `pathType`, `port` and an optional `serviceName`), `tls`, and `additionalIngresses` (each with a unique `name`). Cannot be enabled together with `opentelemetry-collector.gateway`. | object | `{"additionalIngresses":[],"enabled":false}` |
 | opentelemetry-collector.logArchive.batchTimeout | How long the archive processor waits before flushing a partial batch. | string | `"2s"` |
 | opentelemetry-collector.logArchive.bucket | Existing archive bucket. Grant the Collector identity write access and the ClickHouse identity ListBucket on the archive prefix and GetObject on its files. The chart does not create IAM policies. | string | `""` |
-| opentelemetry-collector.logArchive.enabled | Write a best-effort archive copy of experimental OTel logs to S3. Also provision `log_archive_v1` for cold queries when a ClickHouse reader Secret, reader role, service-account name or EKS role annotation is configured. Requires experimentalOtelLogs and a Collector image with awss3 and stsarchiveparquet. | bool | `false` |
-| opentelemetry-collector.logArchive.endpoint | Optional S3-compatible HTTP(S) endpoint. For cold queries use the root endpoint; set forcePathStyle for custom hosts other than s3.* or s3-*. | string | `""` |
+| opentelemetry-collector.logArchive.enabled | Write a best-effort archive copy of experimental OTel logs to S3. Also provision `log_archive_v1` for archive queries when a ClickHouse reader Secret, reader role, service-account name or EKS role annotation is configured. Requires global.features.experimentalOtelLogs, global.features.experimentalOtelLogArchive and a Collector image with awss3 and stsarchiveparquet. | bool | `false` |
+| opentelemetry-collector.logArchive.endpoint | Optional S3-compatible HTTP(S) endpoint. For archive queries use the root endpoint; set forcePathStyle for custom hosts other than s3.* or s3-*. | string | `""` |
 | opentelemetry-collector.logArchive.forcePathStyle | Use path-style S3 addressing. | bool | `false` |
 | opentelemetry-collector.logArchive.fromExternalSecret | Existing Secret with access_key_id and secret_access_key for archive writes. Leave empty to use the AWS SDK credential chain. Restart the Collector after rotating the keys. | string | `""` |
 | opentelemetry-collector.logArchive.maxBytesPerFile | Maximum OTLP input bytes per archive export batch. The encoded Parquet file size can differ. | int | `16777216` |

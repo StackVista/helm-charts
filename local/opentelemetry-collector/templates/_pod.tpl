@@ -71,7 +71,7 @@ containers:
           configMapKeyRef:
             name: {{ include "stackstate.otelCollector.endpoints.configmap.fullname" . }}
             key: intake.url
-      {{- if and .Values.logArchive.enabled .Values.logArchive.fromExternalSecret }}
+      {{- if and (.Values.global.features).experimentalOtelLogArchive .Values.logArchive.enabled .Values.logArchive.fromExternalSecret }}
       {{- $reservedEnvNames = concat $reservedEnvNames (list "LOG_ARCHIVE_ACCESS_KEY_ID" "LOG_ARCHIVE_SECRET_ACCESS_KEY") }}
       - name: LOG_ARCHIVE_ACCESS_KEY_ID
         valueFrom:

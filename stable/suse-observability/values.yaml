@@ -34,6 +34,9 @@ global:
     # rolled out. This is a preproduction feature, usage may change in upcoming releases.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     experimentalOtelLogs: false
+    # global.features.experimentalOtelLogArchive -- Allow experimental OTel log archive writes and ClickHouse archive reads when opentelemetry-collector.logArchive.enabled is true.
+    # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+    experimentalOtelLogArchive: false
     # global.features.experimentalOtelClusterTopology -- Tell agents that the platform maps OTel cluster topology. Agents with the OTel Kubernetes topology exporter then stop sending legacy topology; older agents are unaffected. This is a preproduction feature: enable only once the Kubernetes StackPack has feature parity with Kubernetes-V2.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     experimentalOtelClusterTopology: false
@@ -3547,7 +3550,7 @@ opentelemetry-collector:
     # @section -- Public
     annotations: {}
   logArchive:
-    # opentelemetry-collector.logArchive.enabled -- Write a best-effort archive copy of experimental OTel logs to S3. Also provision `log_archive_v1` for cold queries when a ClickHouse reader Secret, reader role, service-account name or EKS role annotation is configured. Requires experimentalOtelLogs and a Collector image with awss3 and stsarchiveparquet.
+    # opentelemetry-collector.logArchive.enabled -- Write a best-effort archive copy of experimental OTel logs to S3. Also provision `log_archive_v1` for archive queries when a ClickHouse reader Secret, reader role, service-account name or EKS role annotation is configured. Requires global.features.experimentalOtelLogs, global.features.experimentalOtelLogArchive and a Collector image with awss3 and stsarchiveparquet.
     # @section -- Public
     enabled: false
     # opentelemetry-collector.logArchive.fromExternalSecret -- Existing Secret with access_key_id and secret_access_key for archive writes. Leave empty to use the AWS SDK credential chain. Restart the Collector after rotating the keys.
@@ -3559,7 +3562,7 @@ opentelemetry-collector:
     # opentelemetry-collector.logArchive.region -- Object-storage region.
     # @section -- Public
     region: eu-central-1
-    # opentelemetry-collector.logArchive.endpoint -- Optional S3-compatible HTTP(S) endpoint. For cold queries use the root endpoint; set forcePathStyle for custom hosts other than s3.* or s3-*.
+    # opentelemetry-collector.logArchive.endpoint -- Optional S3-compatible HTTP(S) endpoint. For archive queries use the root endpoint; set forcePathStyle for custom hosts other than s3.* or s3-*.
     # @section -- Public
     endpoint: ""
     # opentelemetry-collector.logArchive.forcePathStyle -- Use path-style S3 addressing.

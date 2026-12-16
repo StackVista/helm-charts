@@ -7,7 +7,7 @@
 {{- $logsExporter := mustMergeOverwrite (deepCopy (index $config.exporters "clickhousests")) (include "opentelemetry-collector.otelLogsExporter" . | fromYaml) }}
 {{- $_ := set $config.exporters "clickhousests/logs" $logsExporter }}
 {{- $config = mustMergeOverwrite $config (include "opentelemetry-collector.otelLogsConfig" . | fromYaml) }}
-{{- if .Values.logArchive.enabled }}
+{{- if and (.Values.global.features).experimentalOtelLogArchive .Values.logArchive.enabled }}
 {{- $config = mustMergeOverwrite $config (include "opentelemetry-collector.logArchiveConfig" . | fromYaml) }}
 {{- $_ := set $config.service "extensions" (append $config.service.extensions "stsarchiveparquet" | uniq) }}
 {{- end }}

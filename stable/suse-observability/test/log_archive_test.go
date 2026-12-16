@@ -14,6 +14,7 @@ import (
 
 func archiveValues() map[string]string {
 	return map[string]string{
+		"global.features.experimentalOtelLogArchive": "true",
 		"opentelemetry-collector.logArchive.enabled": "true",
 		"opentelemetry-collector.logArchive.bucket":  "example-log-archive",
 	}
@@ -89,6 +90,24 @@ func TestLogArchiveDisabledByDefault(t *testing.T) {
 	config, _ := renderedLogsConfig(t, map[string]string{"global.features.experimentalOtelLogs": "false"})
 	assert.NotContains(t, config["exporters"], "awss3/logs")
 	assert.NotContains(t, config["exporters"], "clickhousests/logs")
+}
+
+func TestLogArchiveRequiresExperimentalFlag(t *testing.T) {
+	baselineConfig, baseline := renderedLogsConfig(t, nil)
+	values := map[string]string{
+		"opentelemetry-collector.logArchive.enabled":            "true",
+		"opentelemetry-collector.logArchive.fromExternalSecret": "archive-writer",
+		"clickhouse.logArchiveReader.fromExternalSecret":        "archive-reader",
+	}
+	config, resources := renderedLogsConfig(t, values)
+	assert.Contains(t, config["exporters"], "clickhousests/logs")
+	assert.Equal(t, baselineConfig, config)
+	assert.NotContains(t, resources.ConfigMaps, "suse-observability-clickhouse-log-archive")
+	for _, name := range []string{"suse-observability-otel-collector", "suse-observability-clickhouse-shard0"} {
+		assert.Equal(t, baseline.Statefulsets[name].Spec.Template.Spec, resources.Statefulsets[name].Spec.Template.Spec)
+	}
+	assert.Equal(t, baseline.Deployments["suse-observability-api"].Spec.Template.Spec.Containers[0].Env,
+		resources.Deployments["suse-observability-api"].Spec.Template.Spec.Containers[0].Env)
 }
 
 func TestLogArchivePreservesHotOverrides(t *testing.T) {

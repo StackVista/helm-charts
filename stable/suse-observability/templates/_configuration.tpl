@@ -35,8 +35,8 @@ secretName: {{ include "stackstate.s3proxy.secretName" . | quote }}
 {{- $endpoint := urlParse (default (printf "https://s3.%s.amazonaws.com" .region) .endpoint) -}}
 {{- $host := $endpoint.host -}}
 {{- $path := trimSuffix "/" $endpoint.path -}}
-{{- if $path }}{{ fail "cold log queries require a root S3 endpoint without a path" }}{{ end -}}
-{{- if and .endpoint (not .forcePathStyle) (not (regexMatch "^s3[.-]" $host)) }}{{ fail "set logArchive.forcePathStyle=true for cold queries on this S3-compatible endpoint" }}{{ end -}}
+{{- if $path }}{{ fail "log archive queries require a root S3 endpoint without a path" }}{{ end -}}
+{{- if and .endpoint (not .forcePathStyle) (not (regexMatch "^s3[.-]" $host)) }}{{ fail "set logArchive.forcePathStyle=true for archive queries on this S3-compatible endpoint" }}{{ end -}}
 {{- if or .forcePathStyle (and (eq $endpoint.scheme "https") (contains "." .bucket)) -}}
   {{- $path = printf "%s/%s" $path .bucket -}}
 {{- else -}}

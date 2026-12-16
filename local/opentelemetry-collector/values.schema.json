@@ -87,7 +87,15 @@
       "type": "boolean"
     },
     "global": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "features": {
+          "type": "object",
+          "properties": {
+            "experimentalOtelLogArchive": { "type": "boolean" }
+          }
+        }
+      }
     },
     "nameOverride": {
       "description": "Override name of the chart used in Kubernetes object names.",

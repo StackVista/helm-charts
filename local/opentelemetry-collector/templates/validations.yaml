@@ -15,7 +15,7 @@
   {{- end -}}
 {{- end -}}
 
-{{- if .Values.logArchive.enabled -}}
+{{- if and (.Values.global.features).experimentalOtelLogArchive .Values.logArchive.enabled -}}
 {{- if not (.Values.global.features).experimentalOtelLogs -}}
 {{- fail "logArchive requires global.features.experimentalOtelLogs" -}}
 {{- end -}}
