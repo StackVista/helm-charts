@@ -4,7 +4,7 @@ allowHostDirVolumePlugin: true
 allowHostIPC: false
 allowHostNetwork: true
 allowHostPID: {{ .Values.otel.nodeCollector.useHostPID }}
-allowHostPorts: false
+allowHostPorts: {{ .Values.otel.nodeCollector.useHostNetwork }}
 allowPrivilegeEscalation: false
 allowPrivilegedContainer: false
 allowedCapabilities: []
@@ -34,7 +34,8 @@ seLinuxContext:
     role: "system_r"
     type: "spc_t"
     level: "s0"
-seccompProfiles: []
+seccompProfiles:
+  - runtime/default
 supplementalGroups:
   type: RunAsAny
 users:

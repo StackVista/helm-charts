@@ -181,6 +181,78 @@ func TestNodeCollectorSCC(t *testing.T) {
 	assert.Contains(t, output, "kind: SecurityContextConstraints")
 	assert.Contains(t, output, "system:serviceaccount:default:suse-observability-agent-node-collector")
 	assert.True(t, strings.Contains(output, "allowHostDirVolumePlugin: true"))
+	// Host-network Pods' container ports are host ports, and the collector requests the RuntimeDefault seccomp profile.
+	assert.Contains(t, output, "allowHostPorts: true")
+	assert.Contains(t, output, "seccompProfiles:\n  - runtime/default")
+}
+
+// With the host network every port is a node port: none of the OTel defaults, and the self-metrics only on loopback.
+func TestNodeCollectorPorts(t *testing.T) {
+	resources := renderNodeCollector(t, "values/node-collector-enabled.yaml")
+	config := nodeCollectorConfigFrom(t, resources)
+	assert.Equal(t, "0.0.0.0:13134", config.Extensions["health_check"].(map[string]any)["endpoint"])
+	telemetry := nodeCollectorTelemetryPrometheus(t, resources)
+	assert.Equal(t, "127.0.0.1", telemetry["host"])
+	assert.EqualValues(t, 18888, telemetry["port"])
+	selfScrape := config.Receivers["prometheus/self"].(map[string]any)["config"].(map[string]any)["scrape_configs"].([]any)[0].(map[string]any)
+	self := selfScrape["static_configs"].([]any)[0].(map[string]any)["targets"]
+	assert.Equal(t, []any{"127.0.0.1:18888"}, self)
+
+	pod := resources.DaemonSets[nodeCollectorName].Spec.Template
+	require.Len(t, pod.Spec.Containers[0].Ports, 1)
+	assert.Equal(t, int32(13134), pod.Spec.Containers[0].Ports[0].ContainerPort)
+	for key := range pod.Annotations {
+		assert.False(t, strings.HasPrefix(key, "ad.stackstate.com/"), "its OTLP self-metrics replace the annotation check: %s", key)
+	}
+	service := resources.Services[nodeCollectorName]
+	require.Len(t, service.Spec.Ports, 1)
+	assert.Equal(t, "health", service.Spec.Ports[0].TargetPort.String())
+
+	output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability-agent", &helm.Options{
+		ValuesFiles: []string{"values/minimal.yaml", "values/node-collector-enabled.yaml"},
+		SetValues:   map[string]string{"otel.nodeCollector.ports.health": "14000", "otel.nodeCollector.ports.metrics": "14001", "otel.nodeCollector.ports.pprof": "14002"},
+	})
+	config = nodeCollectorConfigFrom(t, helmtestutil.NewKubernetesResources(t, output))
+	assert.Equal(t, "0.0.0.0:14000", config.Extensions["health_check"].(map[string]any)["endpoint"])
+	assert.Equal(t, "127.0.0.1:14002", config.Extensions["pprof"].(map[string]any)["endpoint"])
+}
+
+func nodeCollectorTelemetryPrometheus(t *testing.T, resources helmtestutil.KubernetesResources) map[string]any {
+	t.Helper()
+	var raw map[string]any
+	require.NoError(t, yaml.Unmarshal([]byte(resources.ConfigMaps[nodeCollectorName+"-config"].Data["config.yaml"]), &raw))
+	readers := raw["service"].(map[string]any)["telemetry"].(map[string]any)["metrics"].(map[string]any)["readers"].([]any)
+	return readers[0].(map[string]any)["pull"].(map[string]any)["exporter"].(map[string]any)["prometheus"].(map[string]any)
+}
+
+// The exporter follows the platform endpoint settings the other collectors use.
+func TestNodeCollectorPlatformEndpoints(t *testing.T) {
+	render := func(set map[string]string) (nodeCollectorConfig, map[string]string) {
+		output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability-agent", &helm.Options{
+			ValuesFiles: []string{"values/minimal.yaml", "values/node-collector-enabled.yaml"}, SetValues: set,
+		})
+		resources := helmtestutil.NewKubernetesResources(t, output)
+		env := map[string]string{}
+		for _, e := range resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0].Env {
+			env[e.Name] = e.Value
+		}
+		return nodeCollectorConfigFrom(t, resources), env
+	}
+
+	config, _ := render(map[string]string{"otel.platformGrpcOtlpEndpoint": "otlp.example.com:443", "global.proxy.url": "http://proxy.example.com:3128"})
+	assert.Contains(t, config.Exporters, "otlp/suse-observability")
+	assert.NotContains(t, config.Exporters, "otlphttp/suse-observability")
+	assert.NotContains(t, config.Exporters["otlp/suse-observability"], "proxy_url", "the gRPC exporter has no proxy_url")
+	for name, pipeline := range config.Service.Pipelines {
+		assert.Contains(t, pipeline.Exporters, "otlp/suse-observability", name)
+	}
+
+	config, _ = render(map[string]string{"otel.platformHttpOtlpEndpoint": "http://otlp.example.com:4318"})
+	assert.Equal(t, true, config.Exporters["otlphttp/suse-observability"].(map[string]any)["tls"].(map[string]any)["insecure"])
+
+	_, env := render(map[string]string{"global.url.fromSecret": "agent-url", "stackstate.url": ""})
+	assert.Contains(t, env, "STS_URL")
+	assert.Equal(t, "$(STS_URL)/otel", env["PLATFORM_OTLP_ENDPOINT"])
 }
 
 func nodeCollectorScrapes(config nodeCollectorConfig) map[string]map[string]any {
@@ -310,7 +382,7 @@ func TestNodeCollectorKubeletCAOneSource(t *testing.T) {
 func TestNodeCollectorPprofOnLoopback(t *testing.T) {
 	resources := renderNodeCollector(t, "values/node-collector-enabled.yaml")
 	config := nodeCollectorConfigFrom(t, resources)
-	assert.Equal(t, "127.0.0.1:1777", config.Extensions["pprof"].(map[string]any)["endpoint"])
+	assert.Equal(t, "127.0.0.1:11777", config.Extensions["pprof"].(map[string]any)["endpoint"])
 	for _, port := range resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0].Ports {
 		assert.NotEqual(t, int32(1777), port.ContainerPort)
 	}
@@ -379,10 +451,22 @@ func TestNodeCollectorKubeletCountersAsDeltas(t *testing.T) {
 	scale := `scale_metric(40.0) where IsMatch(metric.name, "^kubernetes[.]kubelet[.](evictions|pleg[.]discard_events|cpu_manager[.]pinning_(errors|requests)_total)$")`
 	require.Contains(t, statements, scale)
 	pattern := regexp.MustCompile(strings.TrimSuffix(strings.TrimPrefix(scale, `scale_metric(40.0) where IsMatch(metric.name, "`), `")`))
-	for _, metric := range []string{"kubernetes.kubelet.evictions", "kubernetes.kubelet.pleg.discard_events", "kubernetes.kubelet.cpu_manager.pinning_errors_total", "kubernetes.kubelet.cpu_manager.pinning_requests_total"} {
-		assert.Contains(t, deltas, metric)
-		assert.Contains(t, rates, metric)
+	// The scrape keeps the exposition names so the counters stay sums through delta and rate conversion.
+	for source, metric := range map[string]string{
+		"kubelet_evictions":                          "kubernetes.kubelet.evictions",
+		"kubelet_pleg_discard_events":                "kubernetes.kubelet.pleg.discard_events",
+		"kubelet_cpu_manager_pinning_errors_total":   "kubernetes.kubelet.cpu_manager.pinning_errors_total",
+		"kubelet_cpu_manager_pinning_requests_total": "kubernetes.kubelet.cpu_manager.pinning_requests_total",
+	} {
+		assert.Contains(t, deltas, source)
+		assert.Contains(t, rates, source)
+		rename := indexOf(statements, any(`set(metric.name, "`+metric+`") where metric.name == "`+source+`"`))
+		require.GreaterOrEqual(t, rename, 0, source)
+		assert.Less(t, rename, indexOf(statements, any(scale)), source)
 		assert.True(t, pattern.MatchString(metric), metric)
+		for _, rule := range relabelRules(nodeCollectorScrapes(config)["prometheus/kubelet"]) {
+			assert.NotEqual(t, metric, rule["replacement"], "renaming at scrape time drops the counter type")
+		}
 	}
 	for _, metric := range []string{"kubernetes.kubelet.runtime.operations", "kubernetes.kubelet.runtime.errors", "kubernetes.kubelet.pleg.last_seen", "kubernetes.kubelet.pod.start.duration.count"} {
 		assert.NotContains(t, deltas, metric)
@@ -1292,6 +1376,8 @@ func TestNodeCollectorScrapedSeriesEnrichedPerPod(t *testing.T) {
 	}})
 	extract := k8sAttributes["extract"].(map[string]any)
 	assert.Contains(t, extract["labels"], map[string]any{"tag_name": "kube_app_part_of", "key": "app.kubernetes.io/part-of", "from": "pod"})
+	assert.Contains(t, extract["labels"], map[string]any{"tag_name": "kube_app_version", "key": "app.kubernetes.io/version", "from": "pod"})
+	assert.Contains(t, extract["labels"], map[string]any{"tag_name": "kube_app_managed_by", "key": "app.kubernetes.io/managed-by", "from": "pod"})
 	for _, attribute := range []string{"k8s.deployment.name", "k8s.replicaset.name", "k8s.daemonset.name", "k8s.statefulset.name", "container.id"} {
 		assert.Contains(t, extract["metadata"], attribute)
 	}

@@ -24,9 +24,6 @@ spec:
     metadata:
       annotations:
         checksum/configmap: {{ include (print $.Template.BasePath "/otel/nodecollector/configmap.yaml") . | sha256sum }}
-        ad.stackstate.com/node-collector.check_names: '["openmetrics"]'
-        ad.stackstate.com/node-collector.init_configs: '[{}]'
-        ad.stackstate.com/node-collector.instances: '[{"prometheus_url":"http://%%host%%:8888/metrics","namespace":"stackstate","metrics":["*"]}]'
         {{- include "stackstate-k8s-agent.checksum-configs" . | nindent 8 }}
         {{- include "stackstate-k8s-agent.customCertificates.checksum" . | nindent 8 }}
 {{ include "stackstate-k8s-agent.global.extraAnnotations" . | indent 8 }}
@@ -92,6 +89,7 @@ spec:
                 fieldPath: status.hostIP
           - name: K8S_CLUSTER_NAME
             {{- include "stackstate-k8s-agent.clusterNameEnvValue" . | nindent 12 }}
+          {{- include "stackstate-k8s-agent.platformUrlEnv" . | nindent 10 }}
           - name: PLATFORM_OTLP_ENDPOINT
             value: {{ include "stackstate-k8s-agent.platform.otlp.endpoint" . | quote }}
           - name: POD_IP
@@ -126,9 +124,7 @@ spec:
           {{ end }}
           ports:
             - name: health
-              containerPort: 13133
-            - name: metrics
-              containerPort: 8888
+              containerPort: {{ .Values.otel.nodeCollector.ports.health }}
           {{- if .Values.otel.nodeCollector.livenessProbe.enabled }}
           livenessProbe:
             httpGet:

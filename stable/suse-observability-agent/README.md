@@ -745,7 +745,10 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | otel.nodeCollector.nodeSelector | object | `{"kubernetes.io/os":"linux"}` | Node labels for pod assignment. |
 | otel.nodeCollector.podAnnotations | object | `{}` | Additional annotations for node collector pods. |
 | otel.nodeCollector.podLabels | object | `{}` | Additional labels for node collector pods. |
-| otel.nodeCollector.pprof.enabled | bool | `true` | Enable the pprof extension on 127.0.0.1:1777. With the host network that is the node's loopback interface; use port-forwarding to reach it. |
+| otel.nodeCollector.ports.health | int | `13134` | Health check port, which the kubelet probes. With the host network every port is a port on the node, so the defaults avoid the OpenTelemetry Collector's usual ports (13133, 8888, 8889, 1777). |
+| otel.nodeCollector.ports.metrics | int | `18888` | Port of the collector's own metrics, on 127.0.0.1. Its self-metrics pipeline reads them and sends them over OTLP. |
+| otel.nodeCollector.ports.pprof | int | `11777` | pprof port, on 127.0.0.1. |
+| otel.nodeCollector.pprof.enabled | bool | `true` | Enable the pprof extension on 127.0.0.1, port `otel.nodeCollector.ports.pprof`. With the host network that is the node's loopback interface; use port-forwarding to reach it. |
 | otel.nodeCollector.priorityClassName | string | `""` | Priority class for node collector pods. |
 | otel.nodeCollector.readinessProbe.enabled | bool | `true` | Enable the readiness probe. |
 | otel.nodeCollector.readinessProbe.failureThreshold | int | `3` | `failureThreshold` for the readiness probe. |
