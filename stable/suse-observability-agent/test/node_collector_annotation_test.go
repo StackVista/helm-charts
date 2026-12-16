@@ -17,7 +17,7 @@ const annotationPodIP = "10.1.2.3"
 
 // annotationExpressions compiles the receiver_creator rule and scrape_configs expressions as
 // receivercreator v0.166.0 does (rules.go, template_functions.go, config_expansion.go).
-func annotationExpressions(t *testing.T, config nodeCollectorConfig) (*vm.Program, *vm.Program) {
+func annotationExpressions(t *testing.T, config nodeCollectorConfig, collectorEnv ...string) (*vm.Program, *vm.Program) {
 	t.Helper()
 	template := config.Receivers["receiver_creator/ad"].(map[string]any)["receivers"].(map[string]any)["prometheus/ad"].(map[string]any)
 	rule, err := expr.Compile(template["rule"].(string), expr.DisableBuiltin("type"),
@@ -25,6 +25,8 @@ func annotationExpressions(t *testing.T, config nodeCollectorConfig) (*vm.Progra
 	require.NoError(t, err)
 	scrapeConfigs := template["config"].(map[string]any)["config"].(map[string]any)["scrape_configs"].(string)
 	require.True(t, strings.HasPrefix(scrapeConfigs, "`") && strings.HasSuffix(scrapeConfigs, "`"), "scrape_configs must be one expression to keep its list type")
+	// The collector expands ${env:NAME} in its config before receiver_creator sees the expression.
+	scrapeConfigs = strings.NewReplacer(collectorEnv...).Replace(scrapeConfigs)
 	program, err := expr.Compile(strings.Trim(scrapeConfigs, "`"),
 		expr.Function("joinHostPort", func(p ...any) (any, error) { return nil, nil }, new(func(any, any) string)))
 	require.NoError(t, err)
@@ -173,4 +175,40 @@ func TestNodeCollectorAnnotationChecksTemplate(t *testing.T) {
 			assert.Nil(t, scrapeJobs(t, rule, program, "app", annotations), name)
 		}
 	})
+}
+
+// %%env_<NAME>%% resolves from global.extraEnv, as Agent V2 resolved it from its own environment.
+func TestNodeCollectorAnnotationChecksEnvironmentVariables(t *testing.T) {
+	output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability-agent", &helm.Options{
+		ValuesFiles: []string{"values/minimal.yaml", "values/node-collector-enabled.yaml"},
+		SetValues:   map[string]string{"global.extraEnv.secret.TOKEN": "s3cret", "global.extraEnv.open.TENANT": "acme"},
+	})
+	resources := helmtestutil.NewKubernetesResources(t, output)
+	env := resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0].Env
+	names := map[string]bool{}
+	for _, e := range env {
+		names[e.Name] = true
+		if e.Name == "TOKEN" {
+			require.NotNil(t, e.ValueFrom)
+			assert.Equal(t, "TOKEN", e.ValueFrom.SecretKeyRef.Key)
+		}
+	}
+	assert.True(t, names["TOKEN"] && names["TENANT"], "global.extraEnv reaches the collector")
+
+	config := nodeCollectorConfigFrom(t, resources)
+	scrapeConfigs := config.Receivers["receiver_creator/ad"].(map[string]any)["receivers"].(map[string]any)["prometheus/ad"].(map[string]any)["config"].(map[string]any)["config"].(map[string]any)["scrape_configs"].(string)
+	assert.Contains(t, scrapeConfigs, `"TENANT": "${env:TENANT}", "TOKEN": "${env:TOKEN}"`)
+	assert.NotContains(t, scrapeConfigs, "s3cret", "secret values stay out of the ConfigMap")
+
+	rule, program := annotationExpressions(t, config, "${env:TOKEN}", "s3cret", "${env:TENANT}", "acme")
+	jobs := scrapeJobs(t, rule, program, "app", v1Check("app", `["openmetrics"]`,
+		`[ { "prometheus_url": "https://%%host%%:443/metrics", "namespace": "rancher", "extra_headers": { "Authorization": "Bearer %%env_TOKEN%%", "X-Tenant": "%%env_TENANT%%" } } ]`))
+	require.Len(t, jobs, 1)
+	assert.Equal(t, map[string]any{"type": "Bearer", "credentials": "s3cret"}, jobs[0]["authorization"])
+	assert.Equal(t, map[string]any{"X-Tenant": map[string]any{"values": []any{"acme"}}}, jobs[0]["http_headers"])
+
+	plain := scrapeJobs(t, rule, program, "app", v1Check("app", `["openmetrics"]`, `[ { "prometheus_url": "http://%%host%%:9100/metrics" } ]`))
+	require.Len(t, plain, 1)
+	assert.NotContains(t, plain[0], "authorization")
+	assert.NotContains(t, plain[0], "http_headers")
 }
