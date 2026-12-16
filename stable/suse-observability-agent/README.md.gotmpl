@@ -23,12 +23,11 @@ budgets and selectors are preserved.
 
 ## Node collector
 
-The optional native node collector is enabled with `otel.enabled=true` and
-`otel.nodeCollector.enabled=true`. It defaults to off so the node agent and the
-native pipeline cannot both store metrics by accident. It runs as the image's
-non-root user by default; `otel.nodeCollector.hostAccess.runAsRoot` is only
-needed for the optional per-process scraper. The collector mounts the host root
-read-only at `otel.nodeCollector.hostRootPath` and sends to the same OTLP
+The experimental native node collector is enabled with `otel.enabled=true` and
+`global.features.experimentalOtelNodeCollector=true`. It replaces the node
+agent's core agent container, so the node agent and the native pipeline never
+both store metrics; the process agent keeps running. It runs as the image's
+non-root user, mounts the host root read-only, and sends to the same OTLP
 endpoint as the other OTel components.
 
 ## Required Values

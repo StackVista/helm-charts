@@ -1,9 +1,9 @@
 {{- if include "stackstate-k8s-agent.nodeCollector.enabled" . }}
-{{- if .Values.otel.nodeCollector.scc.enabled }}
+{{- if include "stackstate-k8s-agent.nodeCollector.scc.enabled" . }}
 allowHostDirVolumePlugin: true
 allowHostIPC: false
-allowHostNetwork: true
-allowHostPID: {{ .Values.otel.nodeCollector.useHostPID }}
+allowHostNetwork: {{ .Values.otel.nodeCollector.useHostNetwork }}
+allowHostPID: false
 allowHostPorts: {{ .Values.otel.nodeCollector.useHostNetwork }}
 allowPrivilegeEscalation: false
 allowPrivilegedContainer: false
@@ -26,7 +26,7 @@ priority: null
 readOnlyRootFilesystem: false
 requiredDropCapabilities: null
 runAsUser:
-  type: {{ if .Values.otel.nodeCollector.hostAccess.runAsRoot }}RunAsAny{{ else }}MustRunAsRange{{ end }}
+  type: MustRunAsRange
 seLinuxContext:
   type: RunAsAny
   seLinuxOptions:

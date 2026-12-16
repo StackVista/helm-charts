@@ -29,12 +29,11 @@ budgets and selectors are preserved.
 
 ## Node collector
 
-The optional native node collector is enabled with `otel.enabled=true` and
-`otel.nodeCollector.enabled=true`. It defaults to off so the node agent and the
-native pipeline cannot both store metrics by accident. It runs as the image's
-non-root user by default; `otel.nodeCollector.hostAccess.runAsRoot` is only
-needed for the optional per-process scraper. The collector mounts the host root
-read-only at `otel.nodeCollector.hostRootPath` and sends to the same OTLP
+The experimental native node collector is enabled with `otel.enabled=true` and
+`global.features.experimentalOtelNodeCollector=true`. It replaces the node
+agent's core agent container, so the node agent and the native pipeline never
+both store metrics; the process agent keeps running. It runs as the image's
+non-root user, mounts the host root read-only, and sends to the same OTLP
 endpoint as the other OTel components.
 
 ## Required Values
@@ -536,6 +535,7 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | global.extraLabels | object | `{}` | Extra labels added ta all resources created by the helm chart |
 | global.features.experimentalOtelKubernetesClusterAgent | bool | `false` | Move the cluster agent's Kubernetes work to the OTel cluster collector, which sends it in the cluster agent's format through the Receiver intake. Disables the cluster agent's topology, events and kube-state-metrics checks. Requires otel.enabled, otel.k8sResourceCollector.enabled with leader election, and a stackstate.url ending in /stsAgent. Topology: always sends legacy topology without consulting /features. Adds cluster-wide watches for the collected kinds and disables the object payload budget. Sanitizes ConfigMaps and Secrets on ingestion: Secret data is replaced by its hash, and ConfigMap data is truncated as by the cluster agent, per clusterAgent.config.configMap.maxDataSize. Adds 512Mi to the cluster collector's memory limit. Events: watches Events and Pods (for OOM events) from the moment the collector leads; events while no collector leads are not sent. Uses clusterAgent.config.events.categories and otel.k8sResourceCollector.kubernetesTopology.clusterType. After turning it off, the platform accepts the cluster agent's topology again once the agent is its only recent producer, which can take several collection intervals. Kube-state-metrics: when clusterAgent.collection.kubeStateMetrics.enabled is true, the collector's stsksm receiver sends the kubernetes_state metrics over OTLP to the platform while it leads, for the same collectors and with OTel attributes alongside the existing labels, and adds another 512Mi to the cluster collector's memory limit. |
 | global.features.experimentalOtelLogsAgent | bool | `false` | Allow the experimental OTel pod-log collector; it runs when otelLogsAgent.enabled is true, independently of logsAgent.enabled. |
+| global.features.experimentalOtelNodeCollector | bool | `false` | Replace the node agent's kubelet, container and system checks with the experimental OTel node collector; it runs when otel.enabled and otel.nodeCollector.enabled are true. The process agent keeps running. |
 | global.imagePullCredentials | object | `{}` | Globally define credentials for pulling images. |
 | global.imagePullSecrets | list | `[]` | Secrets / credentials needed for container image registry. |
 | global.imageRegistry | string | `"quay.io"` | The image registry to use. |
@@ -716,13 +716,12 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | otel.k8sResourceCollector.tolerations | list | `[]` | Toleration labels for pod assignment. |
 | otel.nodeCollector.affinity | object | `{}` | Affinity settings for pod assignment. |
 | otel.nodeCollector.annotationChecks.enabled | bool | `true` | Run the OpenMetrics checks that Pods declare with `ad.stackstate.com/<container>.check_names`, `.init_configs` and `.instances` (or `.checks`) annotations, as the node agent did. Only `openmetrics` instances with a `prometheus_url` are run. `%%host%%` and `%%env_<NAME>%%` are substituted, and `extra_headers` are sent. `%%env_<NAME>%%` takes `global.extraEnv` values; a `global.extraEnv.secret` value works as a whole header value or as the credential of an `Authorization` header. Any Pod with these annotations can have those values sent to an endpoint it names. |
-| otel.nodeCollector.collectionInterval | string | `"30s"` | Interval for kubeletstats and hostmetrics collection. |
+| otel.nodeCollector.collectionInterval | string | `"30s"` | Interval of the kubelet, cAdvisor and host collection. |
 | otel.nodeCollector.debug.enabled | bool | `false` | Enable the debug exporter. Leave disabled in production. |
 | otel.nodeCollector.debug.verbosity | string | `"basic"` | Debug exporter verbosity: basic, normal, or detailed. |
-| otel.nodeCollector.enabled | bool | `false` | Enable the native node collector. Requires otel.enabled=true. Replaces the node agent's core agent container, so its kubelet, container and system checks stop; the process agent keeps running. |
-| otel.nodeCollector.hostAccess.runAsRoot | bool | `false` | Run the collector as root. The shipped scrapers work as the image's non-root user; this is only needed for the optional per-process scraper. |
-| otel.nodeCollector.hostRootPath | string | `"/hostfs"` | Mount path of the host root filesystem for hostmetrics. |
+| otel.nodeCollector.enabled | bool | `true` | Enable the node collector when global.features.experimentalOtelNodeCollector is true. Requires otel.enabled=true. Replaces the node agent's core agent container, so its kubelet, container and system checks stop; the process agent keeps running. |
 | otel.nodeCollector.image.pullPolicy | string | `"IfNotPresent"` | Container image pull policy. |
+| otel.nodeCollector.image.pullSecretName | string | `nil` | Name of the secret to pull the image with. |
 | otel.nodeCollector.image.repository | string | `"stackstate/sts-opentelemetry-collector"` | Base container image repository. |
 | otel.nodeCollector.image.tag | string | `"v0.0.84-agent"` | Container image tag. Uses the strict agent collector BOM image. |
 | otel.nodeCollector.kubeletCA.configMapName | string | `""` | Existing ConfigMap holding the CA that signs the kubelet serving certificates, for verification with skipKubeletTLSVerify false. Set one of configMapName, secretName and pemData; without one, the service account CA is used. |
@@ -760,15 +759,13 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | otel.nodeCollector.resources.limits.memory | string | `"512Mi"` | Memory resource limits. |
 | otel.nodeCollector.resources.requests.cpu | string | `"100m"` | CPU resource requests. |
 | otel.nodeCollector.resources.requests.memory | string | `"256Mi"` | Memory resource requests. |
-| otel.nodeCollector.scc.enabled | bool | `false` | Install the OpenShift SecurityContextConstraints needed for host access. |
-| otel.nodeCollector.scrapeInterval | string | `"30s"` | Interval for the kubelet Prometheus scrape jobs. |
+| otel.nodeCollector.scc.enabled | bool | `nil` | Install the OpenShift SecurityContextConstraints for the collector's host access. Defaults to nodeAgent.scc.enabled. |
 | otel.nodeCollector.serviceaccount.annotations | object | `{}` | Annotations for the node collector service account. |
-| otel.nodeCollector.skipKubeletTLSVerify | bool | `true` | Skip verification of the kubelet serving certificate. The node agent verifies and falls back to an unverified connection, which the collector cannot do; set false only where kubelet certificates are signed by the cluster CA or the CA in kubeletCA. |
+| otel.nodeCollector.skipKubeletTLSVerify | bool | `true` | Skip verification of the kubelet serving certificate. Defaults to true, unlike nodeAgent.skipKubeletTLSVerify, which does not apply to the collector: the node agent verifies and falls back to an unverified connection, which the collector cannot do. Set false only where kubelet certificates are signed by the cluster CA or the CA in kubeletCA. |
 | otel.nodeCollector.skipSslValidation | bool | `false` | If true, ignores the server certificate being signed by an unknown authority when sending OTLP to the platform. |
 | otel.nodeCollector.tolerations | list | `[]` | Tolerations for pod assignment. Defaults to none, as for the node agent. |
 | otel.nodeCollector.updateStrategy | object | `{"rollingUpdate":{"maxUnavailable":1},"type":"RollingUpdate"}` | Update strategy for the DaemonSet. |
-| otel.nodeCollector.useHostNetwork | bool | `true` | Run the collector in the host network namespace. |
-| otel.nodeCollector.useHostPID | bool | `false` | Run the collector in the host PID namespace. Only needed for the optional per-process scraper. |
+| otel.nodeCollector.useHostNetwork | bool | `true` | Run the collector in the host network namespace, as the node agent does by default. Pod-annotation checks then scrape from the node IP, which NetworkPolicies written for the node agent allow, and the kubelet is reached even where the Pod network cannot reach node port 10250. |
 | otel.platformGrpcOtlpEndpoint | string | `""` | Override the OTLP endpoint with a gRPC OTLP endpoint (format must be `host:port`, no scheme) platformHttpOtlpEndpoint takes precedence when both overrides are defined. When empty, derived by appending /otel to stackstate.url. |
 | otel.platformHttpOtlpEndpoint | string | `""` | Override the OTLP endpoint with an HTTP(S) OTLP endpoint (format must be `http(s)://<host>:<port>`), takes precedence over the platformGrpcOtlpEndpoint when both overrides are defined. When empty, derived by appending /otel to stackstate.url. |
 | otel.prometheusScraping.collector.affinity | object | `{}` | Affinity settings for pod assignment. |

@@ -164,16 +164,68 @@ func TestNodeCollectorDefaultOff(t *testing.T) {
 	assertNodeCollectorAbsent(t, helmtestutil.NewKubernetesResources(t, output))
 }
 
-func TestNodeCollectorRunAsRoot(t *testing.T) {
-	resources := renderNodeCollector(t, "values/node-collector-run-as-root.yaml")
-	daemonSet, ok := resources.DaemonSets[nodeCollectorName]
-	require.True(t, ok)
-	securityContext := daemonSet.Spec.Template.Spec.Containers[0].SecurityContext
+// The collector needs no host PID namespace, root or process scraper.
+func TestNodeCollectorRunsUnprivileged(t *testing.T) {
+	resources := renderNodeCollector(t, "values/node-collector-enabled.yaml")
+	spec := resources.DaemonSets[nodeCollectorName].Spec.Template.Spec
+	assert.False(t, spec.HostPID)
+	securityContext := spec.Containers[0].SecurityContext
 	require.NotNil(t, securityContext)
-	require.NotNil(t, securityContext.RunAsUser)
-	assert.Equal(t, int64(0), *securityContext.RunAsUser)
 	require.NotNil(t, securityContext.RunAsNonRoot)
-	assert.False(t, *securityContext.RunAsNonRoot)
+	assert.True(t, *securityContext.RunAsNonRoot)
+	scrapers := nodeCollectorConfigFrom(t, resources).Receivers["hostmetrics"].(map[string]any)["scrapers"].(map[string]any)
+	assert.NotContains(t, scrapers, "process")
+	assert.NotContains(t, scrapers, "processes")
+}
+
+// Like the other agent components that replace one, the collector is behind a global experimental feature.
+func TestNodeCollectorNeedsExperimentalFeature(t *testing.T) {
+	output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability-agent", &helm.Options{
+		ValuesFiles: []string{"values/minimal.yaml", "values/node-collector-enabled.yaml"},
+		SetValues:   map[string]string{"global.features.experimentalOtelNodeCollector": "false"},
+	})
+	assertNodeCollectorAbsent(t, helmtestutil.NewKubernetesResources(t, output))
+
+	output = helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability-agent", &helm.Options{
+		ValuesFiles: []string{"values/minimal.yaml"},
+		SetValues:   map[string]string{"otel.enabled": "true", "global.features.experimentalOtelNodeCollector": "true"},
+	})
+	_, ok := helmtestutil.NewKubernetesResources(t, output).DaemonSets[nodeCollectorName]
+	assert.True(t, ok, "otel.nodeCollector.enabled defaults to true, so the feature turns it on")
+}
+
+func nodeCollectorSCCRendered(output string) bool {
+	for _, doc := range strings.Split(output, "\n---") {
+		if strings.Contains(doc, "kind: SecurityContextConstraints") && strings.Contains(doc, "name: "+nodeCollectorName+"\n") {
+			return true
+		}
+	}
+	return false
+}
+
+func TestNodeCollectorSCCFollowsNodeAgent(t *testing.T) {
+	for name, tc := range map[string]struct {
+		set  map[string]string
+		want bool
+	}{
+		"default":        {map[string]string{}, false},
+		"node agent SCC": {map[string]string{"nodeAgent.scc.enabled": "true"}, true},
+		"explicitly off": {map[string]string{"nodeAgent.scc.enabled": "true", "otel.nodeCollector.scc.enabled": "false"}, false},
+		"explicitly on":  {map[string]string{"otel.nodeCollector.scc.enabled": "true"}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability-agent", &helm.Options{
+				ValuesFiles: []string{"values/minimal.yaml", "values/node-collector-enabled.yaml"}, SetValues: tc.set,
+			})
+			assert.Equal(t, tc.want, nodeCollectorSCCRendered(output))
+		})
+	}
+	output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability-agent", &helm.Options{
+		ValuesFiles: []string{"values/minimal.yaml", "values/node-collector-scc.yaml"},
+		SetValues:   map[string]string{"otel.nodeCollector.useHostNetwork": "false"},
+	})
+	assert.Contains(t, output, "allowHostNetwork: false")
+	assert.Contains(t, output, "allowHostPorts: false")
 }
 
 func TestNodeCollectorSCC(t *testing.T) {

@@ -41,6 +41,8 @@ global:
     experimentalOtelLogsAgent: false
     # global.features.experimentalOtelKubernetesClusterAgent -- Move the cluster agent's Kubernetes work to the OTel cluster collector, which sends it in the cluster agent's format through the Receiver intake. Disables the cluster agent's topology, events and kube-state-metrics checks. Requires otel.enabled, otel.k8sResourceCollector.enabled with leader election, and a stackstate.url ending in /stsAgent. Topology: always sends legacy topology without consulting /features. Adds cluster-wide watches for the collected kinds and disables the object payload budget. Sanitizes ConfigMaps and Secrets on ingestion: Secret data is replaced by its hash, and ConfigMap data is truncated as by the cluster agent, per clusterAgent.config.configMap.maxDataSize. Adds 512Mi to the cluster collector's memory limit. Events: watches Events and Pods (for OOM events) from the moment the collector leads; events while no collector leads are not sent. Uses clusterAgent.config.events.categories and otel.k8sResourceCollector.kubernetesTopology.clusterType. After turning it off, the platform accepts the cluster agent's topology again once the agent is its only recent producer, which can take several collection intervals. Kube-state-metrics: when clusterAgent.collection.kubeStateMetrics.enabled is true, the collector's stsksm receiver sends the kubernetes_state metrics over OTLP to the platform while it leads, for the same collectors and with OTel attributes alongside the existing labels, and adds another 512Mi to the cluster collector's memory limit.
     experimentalOtelKubernetesClusterAgent: false
+    # global.features.experimentalOtelNodeCollector -- Replace the node agent's kubelet, container and system checks with the experimental OTel node collector; it runs when otel.enabled and otel.nodeCollector.enabled are true. The process agent keeps running.
+    experimentalOtelNodeCollector: false
 
   # global.receiverApiKey -- This is deprecated and will be removed in a future version.
   # receiverApiKey:
@@ -948,8 +950,8 @@ otel:
   ################################
 
   nodeCollector:
-    # otel.nodeCollector.enabled -- Enable the native node collector. Requires otel.enabled=true. Replaces the node agent's core agent container, so its kubelet, container and system checks stop; the process agent keeps running.
-    enabled: false
+    # otel.nodeCollector.enabled -- Enable the node collector when global.features.experimentalOtelNodeCollector is true. Requires otel.enabled=true. Replaces the node agent's core agent container, so its kubelet, container and system checks stop; the process agent keeps running.
+    enabled: true
 
     # otel.nodeCollector.skipSslValidation -- If true, ignores the server certificate being signed by an unknown authority when sending OTLP to the platform.
     skipSslValidation: false
@@ -957,19 +959,17 @@ otel:
     image:
       # otel.nodeCollector.image.repository -- Base container image repository.
       repository: stackstate/sts-opentelemetry-collector
+      # otel.nodeCollector.image.pullSecretName -- Name of the secret to pull the image with.
+      pullSecretName:
       # otel.nodeCollector.image.tag -- Container image tag. Uses the strict agent collector BOM image.
       tag: "v0.0.84-agent"
       # otel.nodeCollector.image.pullPolicy -- Container image pull policy.
       pullPolicy: IfNotPresent
 
-    # otel.nodeCollector.collectionInterval -- Interval for kubeletstats and hostmetrics collection.
+    # otel.nodeCollector.collectionInterval -- Interval of the kubelet, cAdvisor and host collection.
     collectionInterval: 30s
-    # otel.nodeCollector.scrapeInterval -- Interval for the kubelet Prometheus scrape jobs.
-    scrapeInterval: 30s
-    # otel.nodeCollector.hostRootPath -- Mount path of the host root filesystem for hostmetrics.
-    hostRootPath: /hostfs
 
-    # otel.nodeCollector.skipKubeletTLSVerify -- Skip verification of the kubelet serving certificate. The node agent verifies and falls back to an unverified connection, which the collector cannot do; set false only where kubelet certificates are signed by the cluster CA or the CA in kubeletCA.
+    # otel.nodeCollector.skipKubeletTLSVerify -- Skip verification of the kubelet serving certificate. Defaults to true, unlike nodeAgent.skipKubeletTLSVerify, which does not apply to the collector: the node agent verifies and falls back to an unverified connection, which the collector cannot do. Set false only where kubelet certificates are signed by the cluster CA or the CA in kubeletCA.
     skipKubeletTLSVerify: true
 
     kubeletCA:
@@ -1006,18 +1006,11 @@ otel:
       # otel.nodeCollector.annotationChecks.enabled -- Run the OpenMetrics checks that Pods declare with `ad.stackstate.com/<container>.check_names`, `.init_configs` and `.instances` (or `.checks`) annotations, as the node agent did. Only `openmetrics` instances with a `prometheus_url` are run. `%%host%%` and `%%env_<NAME>%%` are substituted, and `extra_headers` are sent. `%%env_<NAME>%%` takes `global.extraEnv` values; a `global.extraEnv.secret` value works as a whole header value or as the credential of an `Authorization` header. Any Pod with these annotations can have those values sent to an endpoint it names.
       enabled: true
 
-    # otel.nodeCollector.useHostNetwork -- Run the collector in the host network namespace.
+    # otel.nodeCollector.useHostNetwork -- Run the collector in the host network namespace, as the node agent does by default. Pod-annotation checks then scrape from the node IP, which NetworkPolicies written for the node agent allow, and the kubelet is reached even where the Pod network cannot reach node port 10250.
     useHostNetwork: true
-    # otel.nodeCollector.useHostPID -- Run the collector in the host PID namespace. Only needed for the optional per-process scraper.
-    useHostPID: false
-
-    hostAccess:
-      # otel.nodeCollector.hostAccess.runAsRoot -- Run the collector as root. The shipped scrapers work as the image's non-root user; this is only needed for the optional per-process scraper.
-      runAsRoot: false
-
     scc:
-      # otel.nodeCollector.scc.enabled -- Install the OpenShift SecurityContextConstraints needed for host access.
-      enabled: false
+      # otel.nodeCollector.scc.enabled -- (bool) Install the OpenShift SecurityContextConstraints for the collector's host access. Defaults to nodeAgent.scc.enabled.
+      enabled:
 
     # otel.nodeCollector.logLevel -- Logging level for the collector (debug, info, warn, error).
     logLevel: info
