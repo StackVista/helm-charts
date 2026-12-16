@@ -12,14 +12,10 @@ metadata:
 spec:
   type: ClusterIP
   ports:
-    - port: 13133
-      targetPort: 13133
+    - port: {{ .Values.otel.nodeCollector.ports.health }}
+      targetPort: health
       protocol: TCP
       name: health
-    - port: 8888
-      targetPort: 8888
-      protocol: TCP
-      name: metrics
   selector:
     app.kubernetes.io/component: node-collector
     app.kubernetes.io/instance: {{ .Release.Name }}

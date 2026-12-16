@@ -307,22 +307,6 @@ data:
                   target_label: __name__
                   replacement: kubernetes.kubelet.container.log_filesystem.used_bytes
                 - source_labels: [__name__]
-                  regex: kubelet_cpu_manager_pinning_errors_total
-                  target_label: __name__
-                  replacement: kubernetes.kubelet.cpu_manager.pinning_errors_total
-                - source_labels: [__name__]
-                  regex: kubelet_cpu_manager_pinning_requests_total
-                  target_label: __name__
-                  replacement: kubernetes.kubelet.cpu_manager.pinning_requests_total
-                - source_labels: [__name__]
-                  regex: kubelet_evictions
-                  target_label: __name__
-                  replacement: kubernetes.kubelet.evictions
-                - source_labels: [__name__]
-                  regex: kubelet_pleg_discard_events
-                  target_label: __name__
-                  replacement: kubernetes.kubelet.pleg.discard_events
-                - source_labels: [__name__]
                   regex: kubelet_pleg_last_seen_seconds
                   target_label: __name__
                   replacement: kubernetes.kubelet.pleg.last_seen
@@ -518,7 +502,7 @@ data:
               scrape_interval: {{ .Values.otel.nodeCollector.scrapeInterval }}
               static_configs:
                 - targets:
-                    - ${env:POD_IP}:8888
+                    - 127.0.0.1:{{ .Values.otel.nodeCollector.ports.metrics }}
                   labels:
                     k8s.pod.uid: ${env:POD_UID}
 
@@ -662,6 +646,12 @@ data:
             - tag_name: kube_app_part_of
               key: app.kubernetes.io/part-of
               from: pod
+            - tag_name: kube_app_version
+              key: app.kubernetes.io/version
+              from: pod
+            - tag_name: kube_app_managed_by
+              key: app.kubernetes.io/managed-by
+              from: pod
         pod_association:
           - sources:
               - from: resource_attribute
@@ -713,6 +703,13 @@ data:
               - set(metric.name, "container.memory.partial_stall") where metric.name == "container_pressure_memory_waiting_seconds_total"
               - scale_metric(1000000000.0) where IsMatch(metric.name, "^container[.](cpu|io|memory)[.]partial_stall$")
               - scale_metric(1000000000.0) where metric.name == "container.cpu.usage"
+{{- if $enabled.kubelet }}
+              # Renamed here, not in the scrape: a scrape-time rename drops the counter type, so the delta and rate steps would skip them.
+              - set(metric.name, "kubernetes.kubelet.cpu_manager.pinning_errors_total") where metric.name == "kubelet_cpu_manager_pinning_errors_total"
+              - set(metric.name, "kubernetes.kubelet.cpu_manager.pinning_requests_total") where metric.name == "kubelet_cpu_manager_pinning_requests_total"
+              - set(metric.name, "kubernetes.kubelet.evictions") where metric.name == "kubelet_evictions"
+              - set(metric.name, "kubernetes.kubelet.pleg.discard_events") where metric.name == "kubelet_pleg_discard_events"
+{{- end }}
               # Agent V2's kubelet check runs every 40 seconds and sends these counters as monotonic counts.
               - scale_metric(40.0) where IsMatch(metric.name, "^kubernetes[.]kubelet[.](evictions|pleg[.]discard_events|cpu_manager[.]pinning_(errors|requests)_total)$")
               - scale_metric(1000000.0) where metric.name == "kubernetes.kubelet.pod.start.duration.sum"
@@ -897,10 +894,12 @@ data:
             - system.disk.operation_time
             - system.disk.weighted_io_time
             - system.disk.io_time
-            - kubernetes.kubelet.evictions
-            - kubernetes.kubelet.pleg.discard_events
-            - kubernetes.kubelet.cpu_manager.pinning_errors_total
-            - kubernetes.kubelet.cpu_manager.pinning_requests_total
+{{- if $enabled.kubelet }}
+            - kubelet_evictions
+            - kubelet_pleg_discard_events
+            - kubelet_cpu_manager_pinning_errors_total
+            - kubelet_cpu_manager_pinning_requests_total
+{{- end }}
           match_type: strict
         initial_value: auto
       deltatorate:
@@ -926,10 +925,12 @@ data:
           - system.disk.operations
           - system.disk.weighted_io_time
           - system.disk.io_time
-          - kubernetes.kubelet.evictions
-          - kubernetes.kubelet.pleg.discard_events
-          - kubernetes.kubelet.cpu_manager.pinning_errors_total
-          - kubernetes.kubelet.cpu_manager.pinning_requests_total
+{{- if $enabled.kubelet }}
+          - kubelet_evictions
+          - kubelet_pleg_discard_events
+          - kubelet_cpu_manager_pinning_errors_total
+          - kubelet_cpu_manager_pinning_requests_total
+{{- end }}
       transform/agent-v2-labels:
         error_mode: ignore
         metric_statements:
@@ -1027,18 +1028,25 @@ data:
               - delete_key(attributes, "k8s.pod.ip")
       batch: {}
 
+{{- $grpc := eq (include "stackstate-k8s-agent.platform.otlp.useGrpc" .) "true" }}
+{{- $exporterName := ternary "otlp/suse-observability" "otlphttp/suse-observability" $grpc }}
     exporters:
       debug:
         verbosity: {{ .Values.otel.nodeCollector.debug.verbosity }}
-      otlphttp/suse-observability:
+      {{ $exporterName }}:
         auth:
           authenticator: bearertokenauth
         endpoint: ${env:PLATFORM_OTLP_ENDPOINT}
         {{- with .Values.global.proxy.url }}
+        {{- if not $grpc }}
         proxy_url: {{ . | quote }}
+        {{- end }}
         {{- end }}
         tls:
           insecure_skip_verify: {{ or .Values.global.skipSslValidation .Values.otel.nodeCollector.skipSslValidation }}
+          {{- if eq (include "stackstate-k8s-agent.platform.otlp.insecure" .) "true" }}
+          insecure: true
+          {{- end }}
         compression: gzip
         timeout: 30s
         retry_on_failure:
@@ -1049,10 +1057,10 @@ data:
 
     extensions:
       health_check:
-        endpoint: 0.0.0.0:13133
+        endpoint: 0.0.0.0:{{ .Values.otel.nodeCollector.ports.health }}
 {{- if .Values.otel.nodeCollector.pprof.enabled }}
       pprof:
-        endpoint: 127.0.0.1:1777
+        endpoint: 127.0.0.1:{{ .Values.otel.nodeCollector.ports.pprof }}
 {{- end }}
       bearertokenauth:
         scheme: SUSEObservability
@@ -1067,22 +1075,22 @@ data:
             - pull:
                 exporter:
                   prometheus:
-                    host: 0.0.0.0
-                    port: 8888
+                    host: 127.0.0.1
+                    port: {{ .Values.otel.nodeCollector.ports.metrics }}
       extensions: [health_check, {{ if .Values.otel.nodeCollector.pprof.enabled }}pprof, {{ end }}bearertokenauth]
       pipelines:
         metrics/native:
           receivers: [kubeletstats, prometheus/cadvisor, {{ if $enabled.kubelet }}prometheus/kubelet, prometheus/probes, prometheus/slis, kubeletsummary, {{ end }}hostmetrics, filenr]
           processors: [memory_limiter, transform/scrape-pod, groupbyattrs/pod, transform/pod-level, k8simageid, k8sattributes, transform/node-identity, cumulativetodelta, {{ if $enabled.io }}transform/io-await, metricsgeneration/io-await, {{ end }}deltatorate, transform/resource-compat, transform/agent-v2-labels, filter/contract, batch]
-          exporters: [otlphttp/suse-observability{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
+          exporters: [{{ $exporterName }}{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
         metrics/podspec:
           receivers: [kubeletpodspec]
           processors: [memory_limiter, filter/podspec, transform/node-identity, transform/agent-v2-labels, transform/podspec-cardinality, batch]
-          exporters: [otlphttp/suse-observability{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
+          exporters: [{{ $exporterName }}{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
         metrics/self:
           receivers: [prometheus/self]
           processors: [memory_limiter, k8sattributes, transform/self-metrics, batch]
-          exporters: [otlphttp/suse-observability{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
+          exporters: [{{ $exporterName }}{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
 {{- with .Values.otel.nodeCollector.kubeletCA.pemData }}
   kubelet-ca.crt: |
 {{ . | indent 4 }}

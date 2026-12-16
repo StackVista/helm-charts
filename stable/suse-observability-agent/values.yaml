@@ -1019,8 +1019,16 @@ otel:
     logLevel: info
 
     pprof:
-      # otel.nodeCollector.pprof.enabled -- Enable the pprof extension on 127.0.0.1:1777. With the host network that is the node's loopback interface; use port-forwarding to reach it.
+      # otel.nodeCollector.pprof.enabled -- Enable the pprof extension on 127.0.0.1, port `otel.nodeCollector.ports.pprof`. With the host network that is the node's loopback interface; use port-forwarding to reach it.
       enabled: true
+
+    ports:
+      # otel.nodeCollector.ports.health -- Health check port, which the kubelet probes. With the host network every port is a port on the node, so the defaults avoid the OpenTelemetry Collector's usual ports (13133, 8888, 8889, 1777).
+      health: 13134
+      # otel.nodeCollector.ports.metrics -- Port of the collector's own metrics, on 127.0.0.1. Its self-metrics pipeline reads them and sends them over OTLP.
+      metrics: 18888
+      # otel.nodeCollector.ports.pprof -- pprof port, on 127.0.0.1.
+      pprof: 11777
 
     # otel.nodeCollector.priorityClassName -- Priority class for node collector pods.
     priorityClassName: ""
