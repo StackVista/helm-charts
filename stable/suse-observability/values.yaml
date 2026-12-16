@@ -3545,9 +3545,6 @@ opentelemetry-collector:
     # opentelemetry-collector.logArchive.prefix -- Archive root inside the bucket. Use a distinct prefix per installation when sharing a bucket.
     # @section -- Public
     prefix: logs
-    # opentelemetry-collector.logArchive.partitionInterval -- Group new S3 objects by UTC upload hour (`hourly`) or day (`daily`).
-    # @section -- Public
-    partitionInterval: hourly
     # opentelemetry-collector.logArchive.batchTimeout -- How long the archive processor waits before flushing a partial batch.
     # @section -- Public
     batchTimeout: 2s

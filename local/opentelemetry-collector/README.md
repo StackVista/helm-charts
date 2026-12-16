@@ -257,7 +257,6 @@ Internal dependency of the suse-observability chart; not supported as a standalo
 | logArchive.maxBytesPerFile | int | `16777216` |  |
 | logArchive.maxConcurrentRequests | int | `2` |  |
 | logArchive.maxRecordsPerFile | int | `20000` |  |
-| logArchive.partitionInterval | string | `"hourly"` |  |
 | logArchive.prefix | string | `"logs"` |  |
 | logArchive.region | string | `"eu-central-1"` |  |
 | logArchive.timeout | string | `"10s"` |  |

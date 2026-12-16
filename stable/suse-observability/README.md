@@ -47,13 +47,12 @@ when `batchTimeout` elapses (default `2s`), whichever happens first. `maxBytesPe
 batch. The archive skips individual records that exceed this input budget.
 Parquet encoding can produce a smaller or larger file.
 
-`partitionInterval` controls the S3 path for new files. With `hourly` (default),
-query `logs/2026-12-02/14/data-*.parquet` for one UTC upload hour, or
-`logs/2026-12-02/*/data-*.parquet` for the whole day. With `daily`, query
-`logs/2026-12-02/data-*.parquet`. Replace `logs` with your configured prefix.
-Partitions use upload time, so late events can land in a later partition.
-Changing the interval leaves existing files in place; query both layouts for
-dates that contain both.
+New files are grouped by UTC upload hour under `<prefix>/YYYY-MM-DD_HH/`.
+For example, `logs/2026-12-02_14/data-*.parquet` selects one hour and
+`logs/2026-12-02_*/data-*.parquet` selects the whole day. Late events can land
+in a later upload hour. When upgrading from a chart that offered
+`partitionInterval`, remove that value before upgrading. Existing objects keep
+their original paths.
 
 The archive requires the generated Collector configuration. Grant the writer
 `s3:PutObject` and `s3:AbortMultipartUpload` on the archive prefix so it can
@@ -1142,7 +1141,6 @@ Values are documented by support level.
 | opentelemetry-collector.logArchive.maxBytesPerFile | Maximum OTLP input bytes per archive export batch. The encoded Parquet file size can differ. | int | `16777216` |
 | opentelemetry-collector.logArchive.maxConcurrentRequests | Number of concurrent workers writing queued archive requests. | int | `2` |
 | opentelemetry-collector.logArchive.maxRecordsPerFile | Maximum records in an archive file. | int | `20000` |
-| opentelemetry-collector.logArchive.partitionInterval | Group new S3 objects by UTC upload hour (`hourly`) or day (`daily`). | string | `"hourly"` |
 | opentelemetry-collector.logArchive.prefix | Archive root inside the bucket. Use a distinct prefix per installation when sharing a bucket. | string | `"logs"` |
 | opentelemetry-collector.logArchive.region | Object-storage region. | string | `"eu-central-1"` |
 | opentelemetry-collector.logArchive.timeout | Maximum duration of an archive export attempt. | string | `"10s"` |
