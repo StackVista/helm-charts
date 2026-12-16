@@ -3412,13 +3412,23 @@ victoria-metrics:
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
       runAsUser: 65534
 clickhouse:
+  serviceAccount:
+    # clickhouse.serviceAccount.name -- Name of the ClickHouse service account. Setting a name enables pod credentials for archive reads when the archive is enabled and no reader Secret or role is configured.
+    # @section -- Public
+    name: ""
+    # clickhouse.serviceAccount.create -- Create the ClickHouse service account. Set to false to use an existing account.
+    # @section -- Public
+    create: true
+    # clickhouse.serviceAccount.annotations -- Service-account annotations. An EKS role annotation enables pod credentials for archive reads.
+    # @section -- Public
+    annotations: {}
   logArchiveReader:
-    # clickhouse.logArchiveReader.roleArn -- Optional separate IAM role for ClickHouse to assume when reading the archive. Leave both reader settings empty to use the role in clickhouse.serviceAccount.annotations (`eks.amazonaws.com/role-arn`) directly.
+    # clickhouse.logArchiveReader.roleArn -- Optional separate IAM role for ClickHouse to assume when reading the archive. Used when fromExternalSecret is empty.
     # @section -- Public
     roleArn: ""
-    # clickhouse.logArchiveReader.credentialsSecret -- Alternatively authenticate archive reads using an existing Secret with access_key_id and secret_access_key. Restart ClickHouse after rotating these keys.
+    # clickhouse.logArchiveReader.fromExternalSecret -- Existing Secret with access_key_id and secret_access_key for archive reads. Takes precedence over roleArn and service-account credentials. Restart ClickHouse after rotating these keys.
     # @section -- Public
-    credentialsSecret: ""
+    fromExternalSecret: ""
   # clickhouse.parentRendersStatefulSets -- The platform supplies the Collector archive configuration when rendering ClickHouse shards.
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
   parentRendersStatefulSets: true
@@ -3526,10 +3536,23 @@ clickhouse:
     # @section -- Public
     enabled: false
 opentelemetry-collector:
+  serviceAccount:
+    # opentelemetry-collector.serviceAccount.name -- Name of the Kubernetes service account used by the Collector pods.
+    # @section -- Public
+    name: ""
+    # opentelemetry-collector.serviceAccount.create -- Create the Collector service account. Set to false and supply a name to use an existing account with the default presets.
+    # @section -- Public
+    create: true
+    # opentelemetry-collector.serviceAccount.annotations -- Annotations for the chart-created service account, such as `eks.amazonaws.com/role-arn` for the archive writer role.
+    # @section -- Public
+    annotations: {}
   logArchive:
-    # opentelemetry-collector.logArchive.enabled -- Write a best-effort archive copy of experimental OTel logs to S3. Also provision `log_archive_v1` for cold queries when a ClickHouse service-account role annotation or an explicit reader credential is configured. Requires experimentalOtelLogs and a Collector image with awss3 and stsarchiveparquet.
+    # opentelemetry-collector.logArchive.enabled -- Write a best-effort archive copy of experimental OTel logs to S3. Also provision `log_archive_v1` for cold queries when a ClickHouse reader Secret, reader role, service-account name or EKS role annotation is configured. Requires experimentalOtelLogs and a Collector image with awss3 and stsarchiveparquet.
     # @section -- Public
     enabled: false
+    # opentelemetry-collector.logArchive.fromExternalSecret -- Existing Secret with access_key_id and secret_access_key for archive writes. Leave empty to use the AWS SDK credential chain. Restart the Collector after rotating the keys.
+    # @section -- Public
+    fromExternalSecret: ""
     # opentelemetry-collector.logArchive.bucket -- Existing archive bucket. Grant the Collector identity write access and the ClickHouse identity ListBucket on the archive prefix and GetObject on its files. The chart does not create IAM policies.
     # @section -- Public
     bucket: ""

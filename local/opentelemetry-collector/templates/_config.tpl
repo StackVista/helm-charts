@@ -49,6 +49,10 @@ exporters:
     encoding: stsarchiveparquet
     encoding_file_extension: parquet
     s3uploader:
+      {{- if .fromExternalSecret }}
+      access_key: ${env:LOG_ARCHIVE_ACCESS_KEY_ID}
+      secret_key: ${env:LOG_ARCHIVE_SECRET_ACCESS_KEY}
+      {{- end }}
       region: {{ .region | quote }}
       s3_bucket: {{ .bucket | quote }}
       endpoint: {{ .endpoint | quote }}

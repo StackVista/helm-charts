@@ -32,7 +32,18 @@ Set `global.features.experimentalOtelLogs` and
 existing Collector. Use a Collector image that includes the `awss3` exporter and
 `stsarchiveparquet` encoding extension. Supply an existing bucket and its region. The
 `prefix` setting defaults to `logs`. Use a distinct prefix per installation
-when sharing a bucket. The Collector uses the AWS SDK credential chain.
+when sharing a bucket. The Collector uses the AWS SDK credential chain by default. For static writer
+credentials, set `opentelemetry-collector.logArchive.fromExternalSecret` to the
+name of an existing Secret containing `access_key_id` and `secret_access_key`.
+Restart the Collector after rotating those keys.
+
+ClickHouse first uses `clickhouse.logArchiveReader.fromExternalSecret` (same key
+names), then `clickhouse.logArchiveReader.roleArn` if supplied. Otherwise it uses
+pod credentials when `clickhouse.serviceAccount.name` or the service account's
+`eks.amazonaws.com/role-arn` annotation is set in Helm values. For an externally
+managed account, set its name and `clickhouse.serviceAccount.create: false`.
+Grant that identity read access to the archive. With none of these settings,
+the chart skips the ClickHouse archive collection and ingestion continues.
 
 Log intake and ClickHouse delivery keep their usual batching and acknowledgement
 behavior. The archive exporter queues a copy in memory and writes it in the
@@ -996,8 +1007,8 @@ Values are documented by support level.
 | clickhouse.backup.scheduled.full_schedule | Cron schedule for full ClickHouse backups. | string | `"45 0 * * *"` |
 | clickhouse.backup.scheduled.incremental_schedule | Cron schedule for incremental ClickHouse backups. | string | `"45 3-23 * * *"` |
 | clickhouse.backup.tolerations | Tolerations for the ClickHouse backup CronJob. Falls back to `global.suseObservability` when unset. | string | `nil` |
-| clickhouse.logArchiveReader.credentialsSecret | Alternatively authenticate archive reads using an existing Secret with access_key_id and secret_access_key. Restart ClickHouse after rotating these keys. | string | `""` |
-| clickhouse.logArchiveReader.roleArn | Optional separate IAM role for ClickHouse to assume when reading the archive. Leave both reader settings empty to use the role in clickhouse.serviceAccount.annotations (`eks.amazonaws.com/role-arn`) directly. | string | `""` |
+| clickhouse.logArchiveReader.fromExternalSecret | Existing Secret with access_key_id and secret_access_key for archive reads. Takes precedence over roleArn and service-account credentials. Restart ClickHouse after rotating these keys. | string | `""` |
+| clickhouse.logArchiveReader.roleArn | Optional separate IAM role for ClickHouse to assume when reading the archive. Used when fromExternalSecret is empty. | string | `""` |
 | clickhouse.logLevel | ClickHouse server log level, for example `information`, `debug` or `trace`. | string | `"information"` |
 | clickhouse.nodeSelector | Node labels for pod assignment of the ClickHouse pods. | object | `{}` |
 | clickhouse.persistence.size | Size of persistent volume for each clickhouse pod | string | `nil` |
@@ -1006,6 +1017,9 @@ Values are documented by support level.
 | clickhouse.podLabels | Extra labels on the ClickHouse pods. Merged with the chart's own labels. | object | `{}` |
 | clickhouse.priorityClassName | PriorityClass of the ClickHouse pods. | string | `""` |
 | clickhouse.resources | Resource allocation for ClickHouse pods. Fields left unset are taken from the sizing profile. | object | `{}` |
+| clickhouse.serviceAccount.annotations | Service-account annotations. An EKS role annotation enables pod credentials for archive reads. | object | `{}` |
+| clickhouse.serviceAccount.create | Create the ClickHouse service account. Set to false to use an existing account. | bool | `true` |
+| clickhouse.serviceAccount.name | Name of the ClickHouse service account. Setting a name enables pod credentials for archive reads when the archive is enabled and no reader Secret or role is configured. | string | `""` |
 | clickhouse.tolerations | Tolerations for the ClickHouse pods. Falls back to `global.suseObservability` when unset. | string | `nil` |
 | clickhouse.volumePermissions.enabled | Run a root init container that fixes the ownership of the ClickHouse volumes. Not compatible with the restricted Pod Security Standard. | bool | `false` |
 | cluster-role.enabled | Deploy the ClusterRole(s) and ClusterRoleBinding(s) together with the chart. Can be disabled if these need to be installed by an administrator of the Kubernetes cluster. | bool | `true` |
@@ -1135,9 +1149,10 @@ Values are documented by support level.
 | opentelemetry-collector.ingress | Ingress for the OpenTelemetry collector OTLP endpoints: `enabled`, `annotations`, `ingressClassName`, `hosts` (each path takes `path`, `pathType`, `port` and an optional `serviceName`), `tls`, and `additionalIngresses` (each with a unique `name`). Cannot be enabled together with `opentelemetry-collector.gateway`. | object | `{"additionalIngresses":[],"enabled":false}` |
 | opentelemetry-collector.logArchive.batchTimeout | How long the archive processor waits before flushing a partial batch. | string | `"2s"` |
 | opentelemetry-collector.logArchive.bucket | Existing archive bucket. Grant the Collector identity write access and the ClickHouse identity ListBucket on the archive prefix and GetObject on its files. The chart does not create IAM policies. | string | `""` |
-| opentelemetry-collector.logArchive.enabled | Write a best-effort archive copy of experimental OTel logs to S3. Also provision `log_archive_v1` for cold queries when a ClickHouse service-account role annotation or an explicit reader credential is configured. Requires experimentalOtelLogs and a Collector image with awss3 and stsarchiveparquet. | bool | `false` |
+| opentelemetry-collector.logArchive.enabled | Write a best-effort archive copy of experimental OTel logs to S3. Also provision `log_archive_v1` for cold queries when a ClickHouse reader Secret, reader role, service-account name or EKS role annotation is configured. Requires experimentalOtelLogs and a Collector image with awss3 and stsarchiveparquet. | bool | `false` |
 | opentelemetry-collector.logArchive.endpoint | Optional S3-compatible HTTP(S) endpoint. For cold queries use the root endpoint; set forcePathStyle for custom hosts other than s3.* or s3-*. | string | `""` |
 | opentelemetry-collector.logArchive.forcePathStyle | Use path-style S3 addressing. | bool | `false` |
+| opentelemetry-collector.logArchive.fromExternalSecret | Existing Secret with access_key_id and secret_access_key for archive writes. Leave empty to use the AWS SDK credential chain. Restart the Collector after rotating the keys. | string | `""` |
 | opentelemetry-collector.logArchive.maxBytesPerFile | Maximum OTLP input bytes per archive export batch. The encoded Parquet file size can differ. | int | `16777216` |
 | opentelemetry-collector.logArchive.maxConcurrentRequests | Number of concurrent workers writing queued archive requests. | int | `2` |
 | opentelemetry-collector.logArchive.maxRecordsPerFile | Maximum records in an archive file. | int | `20000` |
@@ -1149,6 +1164,9 @@ Values are documented by support level.
 | opentelemetry-collector.podLabels | Extra labels on the OpenTelemetry collector pods. Merged with the chart's own labels. | object | `{}` |
 | opentelemetry-collector.priorityClassName | PriorityClass of the OpenTelemetry collector pods. | string | `""` |
 | opentelemetry-collector.resources | Resource allocation for the OpenTelemetry collector pods. | object | `{"limits":{"cpu":"500m","memory":"512Mi"},"requests":{"cpu":"250m","memory":"512Mi"}}` |
+| opentelemetry-collector.serviceAccount.annotations | Annotations for the chart-created service account, such as `eks.amazonaws.com/role-arn` for the archive writer role. | object | `{}` |
+| opentelemetry-collector.serviceAccount.create | Create the Collector service account. Set to false and supply a name to use an existing account with the default presets. | bool | `true` |
+| opentelemetry-collector.serviceAccount.name | Name of the Kubernetes service account used by the Collector pods. | string | `""` |
 | opentelemetry-collector.tolerations | Tolerations for the OpenTelemetry collector pods. Falls back to `global.suseObservability` when unset. | string | `nil` |
 | pull-secret.credentials | Registry and associated credentials (username, password) that will be stored in the pull-secret | list | `[]` |
 | pull-secret.enabled | Deploy the ImagePullSecret for the chart. | bool | `false` |

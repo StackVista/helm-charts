@@ -108,6 +108,8 @@ configMap:
 # Supports templating. To escape existing instances of {{ }}, use {{` <original content> `}}.
 # For example, {{ REDACTED_EMAIL }} becomes {{` {{ REDACTED_EMAIL }} `}}.
 logArchive:
+  # logArchive.fromExternalSecret -- Existing Secret with access_key_id and secret_access_key for archive writes.
+  fromExternalSecret: ""
   enabled: false
   bucket: ""
   region: eu-central-1

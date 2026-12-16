@@ -258,11 +258,11 @@ Precedence order: .Values.podLabels (highest) -> .Values.commonLabels (middle) -
 {{- end }}
 {{- end -}}
 
-{{/* A separate role or Secret takes precedence over the pod's annotated role. */}}
+{{/* The generated service account alone does not opt in to archive reads. */}}
 {{- define "clickhouse.logArchiveReaderMode" -}}
 {{- $reader := .logArchiveReader | default dict -}}
-{{- if $reader.credentialsSecret -}}secret
+{{- if $reader.fromExternalSecret -}}secret
 {{- else if $reader.roleArn -}}role
-{{- else if index (.serviceAccount.annotations | default dict) "eks.amazonaws.com/role-arn" -}}pod
+{{- else if or .serviceAccount.name (index (.serviceAccount.annotations | default dict) "eks.amazonaws.com/role-arn") -}}pod
 {{- end -}}
 {{- end -}}

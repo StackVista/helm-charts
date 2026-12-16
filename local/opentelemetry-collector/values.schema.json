@@ -40,6 +40,9 @@
         "enabled": {
           "type": "boolean"
         },
+        "fromExternalSecret": {
+          "type": "string"
+        },
         "bucket": {
           "type": "string"
         },

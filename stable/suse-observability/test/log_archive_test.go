@@ -147,13 +147,53 @@ func TestLogArchiveValidation(t *testing.T) {
 	}
 }
 
+func TestLogArchiveWriterCredentials(t *testing.T) {
+	for _, tc := range []struct {
+		name, enabled, secret string
+		usesSecret            bool
+	}{
+		{"writer secret", "true", "archive-writer", true},
+		{"workload identity", "true", "", false},
+		{"archive disabled", "false", "archive-writer", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			values := archiveValues()
+			values["opentelemetry-collector.logArchive.enabled"] = tc.enabled
+			values["opentelemetry-collector.logArchive.fromExternalSecret"] = tc.secret
+			config, resources := renderedLogsConfig(t, values)
+			pod := resources.Statefulsets["suse-observability-otel-collector"].Spec.Template.Spec
+			env := map[string]corev1.EnvVar{}
+			for _, v := range pod.Containers[0].Env {
+				env[v.Name] = v
+			}
+			assert.NotContains(t, resources.ConfigMaps, "suse-observability-clickhouse-log-archive")
+			if !tc.usesSecret {
+				assert.NotContains(t, env, "LOG_ARCHIVE_ACCESS_KEY_ID")
+				assert.NotContains(t, env, "LOG_ARCHIVE_SECRET_ACCESS_KEY")
+				return
+			}
+			uploader := config["exporters"].(map[string]interface{})["awss3/logs"].(map[string]interface{})["s3uploader"].(map[string]interface{})
+			for _, key := range []struct{ option, variable, secretKey string }{
+				{"access_key", "LOG_ARCHIVE_ACCESS_KEY_ID", "access_key_id"},
+				{"secret_key", "LOG_ARCHIVE_SECRET_ACCESS_KEY", "secret_access_key"},
+			} {
+				assert.Equal(t, "${env:"+key.variable+"}", uploader[key.option])
+				require.NotNil(t, env[key.variable].ValueFrom)
+				assert.Equal(t, &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: tc.secret}, Key: key.secretKey}, env[key.variable].ValueFrom.SecretKeyRef)
+			}
+		})
+	}
+}
+
 func TestLogArchiveReader(t *testing.T) {
 	const name = "suse-observability-clickhouse-log-archive"
 	values := archiveValues()
 	_, disabled := renderedLogsConfig(t, values)
 	assert.NotContains(t, disabled.ConfigMaps, name)
 	assert.NotContains(t, disabled.Statefulsets["suse-observability-clickhouse-shard0"].Spec.Template.Annotations, "checksum/log-archive")
-	values["clickhouse.logArchiveReader.credentialsSecret"] = "archive-reader"
+	values["clickhouse.logArchiveReader.fromExternalSecret"] = "archive-reader"
+	values["clickhouse.serviceAccount.name"] = "archive-pod"
+	values["clickhouse.logArchiveReader.roleArn"] = "arn:aws:iam::000000000000:role/example-reader"
 	values["opentelemetry-collector.logArchive.prefix"] = "installations/example/logs"
 	values["opentelemetry-collector.logArchive.endpoint"] = "https://s3.example.com"
 	values["opentelemetry-collector.logArchive.forcePathStyle"] = "true"
@@ -163,6 +203,8 @@ func TestLogArchiveReader(t *testing.T) {
 	xml := result.ConfigMaps[name].Data["log-archive.xml"]
 	require.Contains(t, xml, `<url overridable="false">https://s3.example.com/example-log-archive/installations/example/logs/</url>`)
 	require.Contains(t, xml, `<secret_access_key from_env="LOG_ARCHIVE_SECRET_ACCESS_KEY"`)
+	assert.NotContains(t, xml, "role_arn")
+	assert.NotContains(t, xml, "use_environment_credentials")
 	for i := 0; i < 2; i++ {
 		pod := result.Statefulsets[fmt.Sprintf("suse-observability-clickhouse-shard%d", i)].Spec.Template
 		assert.NotEmpty(t, pod.Annotations["checksum/log-archive"])
@@ -171,6 +213,37 @@ func TestLogArchiveReader(t *testing.T) {
 		assert.Contains(t, pod.Spec.Containers[0].Env, corev1.EnvVar{Name: "LOG_ARCHIVE_SECRET_ACCESS_KEY", ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: "archive-reader"}, Key: "secret_access_key"}}})
 	}
 	assert.Contains(t, result.Deployments["suse-observability-api"].Spec.Template.Spec.Containers[0].Env, corev1.EnvVar{Name: "OTEL_LOGS_COLD_PARTITION_INTERVAL", Value: "hourly"})
+}
+
+func TestLogArchiveReaderCredentialEnvPrecedence(t *testing.T) {
+	for _, secret := range []string{"", "archive-reader"} {
+		t.Run("readerSecret="+secret, func(t *testing.T) {
+			values := archiveValues()
+			values["clickhouse.logArchiveReader.fromExternalSecret"] = secret
+			extraNames := []string{"LOG_ARCHIVE_ACCESS_KEY_ID", "LOG_ARCHIVE_SECRET_ACCESS_KEY", "CUSTOM_SETTING"}
+			for i, name := range extraNames {
+				prefix := fmt.Sprintf("clickhouse.extraEnvVars[%d]", i)
+				values[prefix+".name"] = name
+				values[prefix+".value"] = "example-value"
+			}
+			_, result := renderedLogsConfig(t, values)
+			env := result.Statefulsets["suse-observability-clickhouse-shard0"].Spec.Template.Spec.Containers[0].Env
+			secretKeys := map[string]string{"LOG_ARCHIVE_ACCESS_KEY_ID": "access_key_id", "LOG_ARCHIVE_SECRET_ACCESS_KEY": "secret_access_key"}
+			for _, name := range extraNames {
+				var matches []corev1.EnvVar
+				for _, entry := range env {
+					if entry.Name == name {
+						matches = append(matches, entry)
+					}
+				}
+				expected := corev1.EnvVar{Name: name, Value: "example-value"}
+				if key, reserved := secretKeys[name]; reserved && secret != "" {
+					expected = corev1.EnvVar{Name: name, ValueFrom: &corev1.EnvVarSource{SecretKeyRef: &corev1.SecretKeySelector{LocalObjectReference: corev1.LocalObjectReference{Name: secret}, Key: key}}}
+				}
+				assert.Equal(t, []corev1.EnvVar{expected}, matches)
+			}
+		})
+	}
 }
 
 func TestLogArchiveReaderPodIdentity(t *testing.T) {
@@ -191,6 +264,17 @@ func TestLogArchiveReaderPodIdentity(t *testing.T) {
 	assert.NotContains(t, r.ConfigMaps["suse-observability-initializer"].Data["application_stackstate.conf"], setting)
 }
 
+func TestLogArchiveReaderExistingServiceAccount(t *testing.T) {
+	values := archiveValues()
+	values["clickhouse.serviceAccount.create"] = "false"
+	values["clickhouse.serviceAccount.name"] = "archive-pod"
+	_, r := renderedLogsConfig(t, values)
+	assert.NotContains(t, r.ServiceAccounts, "archive-pod")
+	assert.Equal(t, "archive-pod", r.Statefulsets["suse-observability-clickhouse-shard0"].Spec.Template.Spec.ServiceAccountName)
+	xml := r.ConfigMaps["suse-observability-clickhouse-log-archive"].Data["log-archive.xml"]
+	assert.Contains(t, xml, `<use_environment_credentials overridable="false">1</use_environment_credentials>`)
+}
+
 func TestLogArchiveReaderRole(t *testing.T) {
 	values := archiveValues()
 	values["clickhouse.logArchiveReader.roleArn"] = "arn:aws:iam::000000000000:role/example-reader"
@@ -204,15 +288,14 @@ func TestLogArchiveReaderRole(t *testing.T) {
 	assert.Contains(t, result.Deployments[monolithComponent].Spec.Template.Spec.Containers[0].Env, corev1.EnvVar{Name: "OTEL_LOGS_COLD_PARTITION_INTERVAL", Value: "hourly"})
 }
 
-func TestLogArchiveReaderRejectsAmbiguousConfiguration(t *testing.T) {
+func TestLogArchiveReaderRejectsInvalidEndpoint(t *testing.T) {
 	for _, tc := range []struct{ field, value, message string }{
-		{"clickhouse.logArchiveReader.roleArn", "example-role", "set only one"},
 		{"opentelemetry-collector.logArchive.endpoint", "https://s3.example.com/gateway", "root S3 endpoint"},
 		{"opentelemetry-collector.logArchive.endpoint", "https://objects.example.com", "forcePathStyle=true"},
 	} {
 		t.Run(tc.value, func(t *testing.T) {
 			values := archiveValues()
-			values["clickhouse.logArchiveReader.credentialsSecret"] = "archive-reader"
+			values["clickhouse.logArchiveReader.fromExternalSecret"] = "archive-reader"
 			values[tc.field] = tc.value
 			_, err := helmtestutil.RenderHelmTemplateOpts(t, "suse-observability", &helm.Options{ValuesFiles: []string{"values/otel_logs_with_traces_valid.yaml"}, SetValues: values})
 			require.ErrorContains(t, err, tc.message)

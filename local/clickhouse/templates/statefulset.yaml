@@ -6,6 +6,7 @@ SPDX-License-Identifier: APACHE-2.0
 {{- define "clickhouse.statefulsets" -}}
 {{- $replicaCount := include "common.sizing.clickhouse.effectiveReplicaCount" . -}}
 {{- $configuration := include "clickhouse.backup.connection" . | fromYaml -}}
+{{- $archiveSecret := and .ArchiveConfig .Values.logArchiveReader.fromExternalSecret }}
 {{- $shards := .Values.shards | int }}
 {{- range $i, $e := until $shards }}
 apiVersion: {{ include "common.capabilities.statefulset.apiVersion" $ }}
@@ -215,16 +216,16 @@ spec:
             {{- end }}
             - name: CLICKHOUSE_ADMIN_USER
               value: {{ $.Values.auth.username | quote }}
-            {{- if and $.ArchiveConfig $.Values.logArchiveReader.credentialsSecret }}
+            {{- if $archiveSecret }}
             - name: LOG_ARCHIVE_ACCESS_KEY_ID
               valueFrom:
                 secretKeyRef:
-                  name: {{ $.Values.logArchiveReader.credentialsSecret | quote }}
+                  name: {{ $archiveSecret | quote }}
                   key: access_key_id
             - name: LOG_ARCHIVE_SECRET_ACCESS_KEY
               valueFrom:
                 secretKeyRef:
-                  name: {{ $.Values.logArchiveReader.credentialsSecret | quote }}
+                  name: {{ $archiveSecret | quote }}
                   key: secret_access_key
             {{- end }}
             - name: CLICKHOUSE_SHARD_ID
@@ -246,8 +247,17 @@ spec:
             - name: CLICKHOUSE_TLS_CA_FILE
               value: {{ include "clickhouse.tlsCACert" $ | quote }}
             {{- end }}
-            {{- if $.Values.extraEnvVars }}
-            {{- include "common.tplvalues.render" (dict "value" $.Values.extraEnvVars "context" $) | nindent 12 }}
+            {{- with $.Values.extraEnvVars }}
+            {{- $extras := include "common.tplvalues.render" (dict "value" . "context" $) }}
+            {{- if $archiveSecret }}
+            {{- range $env := fromYamlArray $extras }}
+            {{- if not (has $env.name (list "LOG_ARCHIVE_ACCESS_KEY_ID" "LOG_ARCHIVE_SECRET_ACCESS_KEY")) }}
+            {{- list $env | toYaml | nindent 12 }}
+            {{- end }}
+            {{- end }}
+            {{- else }}
+            {{- $extras | nindent 12 }}
+            {{- end }}
             {{- end }}
             {{- if $.Values.keeper.enabled }}
             {{- $replicas := $.Values.replicaCount | int }}

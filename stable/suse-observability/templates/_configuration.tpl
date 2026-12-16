@@ -31,7 +31,6 @@ secretName: {{ include "stackstate.s3proxy.secretName" . | quote }}
 {{- define "stackstate.logArchive.collection" -}}
 {{- $archive := (index .Values "opentelemetry-collector").logArchive -}}
 {{- $reader := .Values.clickhouse.logArchiveReader -}}
-{{- if and $reader.credentialsSecret $reader.roleArn }}{{ fail "set only one of clickhouse.logArchiveReader.credentialsSecret and roleArn" }}{{ end -}}
 {{- with $archive -}}
 {{- $endpoint := urlParse (default (printf "https://s3.%s.amazonaws.com" .region) .endpoint) -}}
 {{- $host := $endpoint.host -}}
@@ -54,7 +53,7 @@ secretName: {{ include "stackstate.s3proxy.secretName" . | quote }}
   <named_collections>
     <log_archive_v1>
       <url overridable="false">{{ $url }}</url>
-      {{- if $reader.credentialsSecret }}
+      {{- if $reader.fromExternalSecret }}
       <access_key_id from_env="LOG_ARCHIVE_ACCESS_KEY_ID" overridable="false"/>
       <secret_access_key from_env="LOG_ARCHIVE_SECRET_ACCESS_KEY" hide_in_preprocessed="true" overridable="false"/>
       {{- else if $reader.roleArn }}

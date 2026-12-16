@@ -14,7 +14,18 @@ Set `global.features.experimentalOtelLogs` and
 existing Collector. Use a Collector image that includes the `awss3` exporter and
 `stsarchiveparquet` encoding extension. Supply an existing bucket and its region. The
 `prefix` setting defaults to `logs`. Use a distinct prefix per installation
-when sharing a bucket. The Collector uses the AWS SDK credential chain.
+when sharing a bucket. The Collector uses the AWS SDK credential chain by default. For static writer
+credentials, set `opentelemetry-collector.logArchive.fromExternalSecret` to the
+name of an existing Secret containing `access_key_id` and `secret_access_key`.
+Restart the Collector after rotating those keys.
+
+ClickHouse first uses `clickhouse.logArchiveReader.fromExternalSecret` (same key
+names), then `clickhouse.logArchiveReader.roleArn` if supplied. Otherwise it uses
+pod credentials when `clickhouse.serviceAccount.name` or the service account's
+`eks.amazonaws.com/role-arn` annotation is set in Helm values. For an externally
+managed account, set its name and `clickhouse.serviceAccount.create: false`.
+Grant that identity read access to the archive. With none of these settings,
+the chart skips the ClickHouse archive collection and ingestion continues.
 
 Log intake and ClickHouse delivery keep their usual batching and acknowledgement
 behavior. The archive exporter queues a copy in memory and writes it in the

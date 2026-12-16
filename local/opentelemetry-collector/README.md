@@ -254,6 +254,7 @@ Internal dependency of the suse-observability chart; not supported as a standalo
 | logArchive.enabled | bool | `false` |  |
 | logArchive.endpoint | string | `""` |  |
 | logArchive.forcePathStyle | bool | `false` |  |
+| logArchive.fromExternalSecret | string | `""` | Existing Secret with access_key_id and secret_access_key for archive writes. |
 | logArchive.maxBytesPerFile | int | `16777216` |  |
 | logArchive.maxConcurrentRequests | int | `2` |  |
 | logArchive.maxRecordsPerFile | int | `20000` |  |
