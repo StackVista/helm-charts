@@ -237,14 +237,14 @@ data:
 {{- end }}
 
       filenr:
-        root_path: {{ .Values.otel.nodeCollector.hostRootPath }}
+        root_path: {{ include "stackstate-k8s-agent.nodeCollector.hostRootPath" . }}
         collection_interval: {{ .Values.otel.nodeCollector.collectionInterval }}
 
       prometheus/cadvisor:
         config:
           scrape_configs:
             - job_name: kubelet-cadvisor
-              scrape_interval: {{ .Values.otel.nodeCollector.scrapeInterval }}
+              scrape_interval: {{ .Values.otel.nodeCollector.collectionInterval }}
               scheme: https
               metrics_path: /metrics/cadvisor
               authorization:
@@ -282,7 +282,7 @@ data:
         config:
           scrape_configs:
             - job_name: kubelet
-              scrape_interval: {{ .Values.otel.nodeCollector.scrapeInterval }}
+              scrape_interval: {{ .Values.otel.nodeCollector.collectionInterval }}
               scheme: https
               metrics_path: /metrics
               authorization:
@@ -405,7 +405,7 @@ data:
         config:
           scrape_configs:
             - job_name: kubelet-probes
-              scrape_interval: {{ .Values.otel.nodeCollector.scrapeInterval }}
+              scrape_interval: {{ .Values.otel.nodeCollector.collectionInterval }}
               scheme: https
               metrics_path: /metrics/probes
               authorization:
@@ -468,7 +468,7 @@ data:
         config:
           scrape_configs:
             - job_name: kubelet-slis
-              scrape_interval: {{ .Values.otel.nodeCollector.scrapeInterval }}
+              scrape_interval: {{ .Values.otel.nodeCollector.collectionInterval }}
               scheme: https
               metrics_path: /metrics/slis
               authorization:
@@ -499,7 +499,7 @@ data:
         config:
           scrape_configs:
             - job_name: node-collector-self
-              scrape_interval: {{ .Values.otel.nodeCollector.scrapeInterval }}
+              scrape_interval: {{ .Values.otel.nodeCollector.collectionInterval }}
               static_configs:
                 - targets:
                     - 127.0.0.1:{{ .Values.otel.nodeCollector.ports.metrics }}
@@ -507,7 +507,7 @@ data:
                     k8s.pod.uid: ${env:POD_UID}
 
       hostmetrics:
-        root_path: {{ .Values.otel.nodeCollector.hostRootPath }}
+        root_path: {{ include "stackstate-k8s-agent.nodeCollector.hostRootPath" . }}
         collection_interval: {{ .Values.otel.nodeCollector.collectionInterval }}
         scrapers:
           cpu:

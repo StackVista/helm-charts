@@ -6,6 +6,7 @@ stackstate:
 
 global:
   features:
+    experimentalOtelNodeCollector: true
     experimentalOtelKubernetesClusterAgent: true
 
 clusterAgent:

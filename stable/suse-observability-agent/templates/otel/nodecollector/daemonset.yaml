@@ -42,7 +42,6 @@ spec:
       {{- include "stackstate-k8s-agent.image.pullSecrets" (dict "images" (list .Values.otel.nodeCollector.image .Values.all.image) "context" $) | nindent 6 }}
       serviceAccountName: {{ .Release.Name }}-node-collector
       hostNetwork: {{ .Values.otel.nodeCollector.useHostNetwork }}
-      hostPID: {{ .Values.otel.nodeCollector.useHostPID }}
       dnsPolicy: {{ if .Values.otel.nodeCollector.useHostNetwork }}ClusterFirstWithHostNet{{ else }}ClusterFirst{{ end }}
       {{- if .Values.otel.nodeCollector.priorityClassName }}
       priorityClassName: {{ .Values.otel.nodeCollector.priorityClassName }}
@@ -98,19 +97,7 @@ spec:
             value: {{ printf "%dMiB" (div (mul (int .) 9) 10) | quote }}
           {{- end }}
           securityContext:
-          {{ if .Values.otel.nodeCollector.hostAccess.runAsRoot }}
-            runAsUser: 0
-            runAsGroup: 0
-            runAsNonRoot: false
-            allowPrivilegeEscalation: false
-            capabilities:
-              drop:
-                - ALL
-            seccompProfile:
-              type: RuntimeDefault
-          {{ else }}
             {{- include "stackstate-k8s-agent.container.restrictedSecurityContext" . | nindent 12 }}
-          {{ end }}
           ports:
             - name: health
               containerPort: {{ .Values.otel.nodeCollector.ports.health }}
@@ -143,7 +130,7 @@ spec:
               mountPath: /etc/otel
               readOnly: true
             - name: hostfs
-              mountPath: {{ .Values.otel.nodeCollector.hostRootPath }}
+              mountPath: {{ include "stackstate-k8s-agent.nodeCollector.hostRootPath" . }}
               readOnly: true
               mountPropagation: HostToContainer
             {{- include "stackstate-k8s-agent.customCertificates.volumeMount" . | nindent 12 }}

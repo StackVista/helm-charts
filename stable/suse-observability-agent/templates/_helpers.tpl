@@ -447,7 +447,7 @@ true
 {{- end -}}
 
 {{- define "stackstate-k8s-agent.nodeCollector.enabled" -}}
-{{- if and (include "stackstate-k8s-agent.otel.enabled" .) .Values.otel.nodeCollector.enabled }}
+{{- if and .Values.global.features.experimentalOtelNodeCollector (include "stackstate-k8s-agent.otel.enabled" .) .Values.otel.nodeCollector.enabled }}
 true
 {{- end }}
 {{- end -}}
@@ -476,6 +476,16 @@ true
 {{- end }}
 {{- if eq $sources 1 }}true{{ end }}
 {{- end }}
+{{- end -}}
+
+{{- define "stackstate-k8s-agent.nodeCollector.scc.enabled" -}}
+{{- if ternary .Values.nodeAgent.scc.enabled .Values.otel.nodeCollector.scc.enabled (kindIs "invalid" .Values.otel.nodeCollector.scc.enabled) }}
+true
+{{- end }}
+{{- end -}}
+
+{{- define "stackstate-k8s-agent.nodeCollector.hostRootPath" -}}
+/hostfs
 {{- end -}}
 
 {{- define "stackstate-k8s-agent.nodeCollector.kubeletCAFile" -}}
