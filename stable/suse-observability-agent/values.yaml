@@ -1003,7 +1003,7 @@ otel:
         enabled: true
 
     annotationChecks:
-      # otel.nodeCollector.annotationChecks.enabled -- Run the OpenMetrics checks that Pods declare with `ad.stackstate.com/<container>.check_names`, `.init_configs` and `.instances` (or `.checks`) annotations, as the node agent did. Only `openmetrics` instances with a `prometheus_url` are run, and `%%host%%` is the only template variable.
+      # otel.nodeCollector.annotationChecks.enabled -- Run the OpenMetrics checks that Pods declare with `ad.stackstate.com/<container>.check_names`, `.init_configs` and `.instances` (or `.checks`) annotations, as the node agent did. Only `openmetrics` instances with a `prometheus_url` are run. `%%host%%` and `%%env_<NAME>%%` (from `global.extraEnv`) are substituted, and `extra_headers` are sent.
       enabled: true
 
     # otel.nodeCollector.useHostNetwork -- Run the collector in the host network namespace.
