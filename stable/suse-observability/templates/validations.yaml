@@ -113,6 +113,9 @@
 {{- if and (hasKey $clickhouse "enabled") (not $clickhouse.enabled) -}}
   {{- fail "clickhouse.enabled is removed. ClickHouse is always installed and cannot be disabled by setting `enabled: false`. Please remove this key from your values file." -}}
 {{- end }}
+{{- if hasKey $clickhouse "sidecars" -}}
+  {{- fail "clickhouse.sidecars is removed. The ClickHouse backup container is part of the chart; on OpenShift set `scc.enabled: true` instead of overriding its security context. Please remove this key from your values file." -}}
+{{- end }}
 {{- $hbase := .Values.hbase | default dict -}}
 {{- if and (hasKey $hbase "enabled") (not $hbase.enabled) -}}
   {{- fail "hbase.enabled is removed. HBase is always installed and cannot be disabled by setting `enabled: false`. Please remove this key from your values file." -}}
