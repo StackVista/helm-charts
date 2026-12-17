@@ -2573,7 +2573,7 @@ stackstate:
         # Repository of the `stackpacks` Docker image.
         repository: stackstate/suse-stackpacks
         # Tag used for the `stackpacks` Docker image
-        tag: "platform-20261216151559-main-b35c36d"
+        tag: "platform-20261217051253-main-f8effbe"
         # Editions that include the stackpacks
         editions: ["Prime"]
     # stackstate.stackpacks.extraImages -- Additional stackpack Docker images to mount after the built-in stackpack images.
