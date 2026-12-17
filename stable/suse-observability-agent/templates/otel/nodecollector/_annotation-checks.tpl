@@ -17,17 +17,21 @@ type == "pod.container" && (
 check_names and instances are index-aligned lists; an instances entry may itself be a list of instances.
 Agent V2's openmetrics check only accepts prometheus_url.
 %%env_<NAME>%% takes global.extraEnv values. Open values are rendered into the expression as JSON strings, with $
-escaped for the collector's config expansion. Secret values are never in the config: a secret header value becomes
+escaped for the collector's config expansion and ` escaped, since receiver_creator ends the expression at a backtick. Secret values are never in the config: a secret header value becomes
 a file reference, so it is supported where it is a whole header value or an Authorization credential.
-Prometheus reserves the Authorization header, so it goes into the scrape config's authorization block, or basic_auth
+Prometheus rejects reserved headers (prometheus/common ReservedHeaders), so those are dropped; Authorization goes into the
+scrape config's authorization block, or basic_auth
 for a literal Basic credential. A secret Basic credential is not supported: Prometheus needs the decoded password.
 A query string in prometheus_url becomes params, because metrics_path is a path only.
 */}}
 {{- define "stackstate-k8s-agent.nodeCollector.annotationScrapeConfigs" -}}
 {{- $open := .Values.global.extraEnv.open -}}
 {{- $secretNames := keys .Values.global.extraEnv.secret | sortAlpha -}}
-`let envs = { {{- range $i, $name := keys $open | sortAlpha }}{{ if $i }}, {{ end }}{{ $name | toJson }}: {{ get $open $name | toString | toJson | replace "$" "$$" }}{{ end -}} };
+`let envs = { {{- range $i, $name := keys $open | sortAlpha }}{{ if $i }}, {{ end }}{{ $name | toJson }}: {{ get $open $name | toString | toJson | replace "$" "$$" | replace "`" "\\u0060" }}{{ end -}} };
 let secrets = [{{ range $i, $name := $secretNames }}{{ if $i }}, {{ end }}{{ $name | toJson }}{{ end }}];
+let reserved = ["host", "content-encoding", "content-length", "content-type", "user-agent", "connection", "keep-alive",
+  "proxy-authenticate", "proxy-authorization", "www-authenticate", "accept-encoding", "x-prometheus-remote-write-version",
+  "x-prometheus-remote-read-version", "x-prometheus-scrape-timeout-seconds", "x-amz-date", "x-amz-security-token"];
 let secretDir = {{ include "stackstate-k8s-agent.nodeCollector.extraEnvSecretDir" . | toJson }};
 let k = "ad.stackstate.com/" + container_name;
 let insts = (k + ".check_names") in pod.annotations
@@ -49,7 +53,7 @@ map(filter(insts, "prometheus_url" in #), let i = #; let ix = #index;
   let hv = map(hk, let h = string(hdrs[#]); reduce(keys(envs), replace(#acc, "%%env_" + # + "%%", envs[#]), h));
   let secretOf = map(hv, let v = trim(#); hasPrefix(v, "%%env_") && hasSuffix(v, "%%") && trimSuffix(trimPrefix(v, "%%env_"), "%%") in secrets ? trimSuffix(trimPrefix(v, "%%env_"), "%%") : "");
   let auth = filter(0..(len(hk) - 1), lower(hk[#]) == "authorization");
-  let other = filter(0..(len(hk) - 1), lower(hk[#]) != "authorization");
+  let other = filter(0..(len(hk) - 1), lower(hk[#]) != "authorization" && !(lower(hk[#]) in reserved));
   let authJSON = len(auth) == 0 ? "" : (let a = split(trim(hv[auth[0]]), " ", 2);
     let cred = len(a) > 1 ? a[1] : a[0];
     let secret = hasPrefix(cred, "%%env_") && hasSuffix(cred, "%%") && trimSuffix(trimPrefix(cred, "%%env_"), "%%") in secrets ? trimSuffix(trimPrefix(cred, "%%env_"), "%%") : "";

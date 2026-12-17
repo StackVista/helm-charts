@@ -179,7 +179,7 @@ func TestNodeCollectorAnnotationChecksTemplate(t *testing.T) {
 
 // %%env_<NAME>%% resolves from global.extraEnv, as Agent V2 resolved it from its own environment.
 func TestNodeCollectorAnnotationChecksEnvironmentVariables(t *testing.T) {
-	tricky := `a"b\c$d<e>`
+	tricky := "a\"b\\c$d<e>`f"
 	output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability-agent", &helm.Options{
 		ValuesFiles: []string{"values/minimal.yaml", "values/node-collector-enabled.yaml", "values/node-collector-extra-env.yaml"},
 	})
@@ -200,6 +200,7 @@ func TestNodeCollectorAnnotationChecksEnvironmentVariables(t *testing.T) {
 	scrapeConfigs := config.Receivers["receiver_creator/ad"].(map[string]any)["receivers"].(map[string]any)["prometheus/ad"].(map[string]any)["config"].(map[string]any)["config"].(map[string]any)["scrape_configs"].(string)
 	assert.NotContains(t, scrapeConfigs, "s3cret", "secret values stay out of the collector config")
 	assert.NotContains(t, scrapeConfigs, "${env:", "values are not expanded into the expression at load")
+	assert.Equal(t, 2, strings.Count(scrapeConfigs, "`"), "receiver_creator ends the expression at the first backtick")
 
 	// The collector unescapes $$ when it loads the config.
 	rule, program := annotationExpressions(t, config, "$$", "$")
@@ -215,7 +216,7 @@ func TestNodeCollectorAnnotationChecksEnvironmentVariables(t *testing.T) {
 	}, jobs[0]["http_headers"])
 
 	jobs = scrapeJobs(t, rule, program, "app", v1Check("app", `["openmetrics"]`,
-		`[ { "prometheus_url": "http://%%host%%:9100/metrics", "extra_headers": { "X-Api-Key": "%%env_TOKEN%%", "Authorization": "Token literal" } } ]`))
+		`[ { "prometheus_url": "http://%%host%%:9100/metrics", "extra_headers": { "X-Api-Key": "%%env_TOKEN%%", "Authorization": "Token literal", "user-agent": "custom", "Host": "example.com" } } ]`))
 	require.Len(t, jobs, 1)
 	assert.Equal(t, map[string]any{"X-Api-Key": map[string]any{"files": []any{"/etc/extra-env/TOKEN"}}}, jobs[0]["http_headers"])
 	assert.Equal(t, map[string]any{"type": "Token", "credentials": "literal"}, jobs[0]["authorization"])

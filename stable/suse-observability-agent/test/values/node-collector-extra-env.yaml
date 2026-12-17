@@ -2,6 +2,6 @@ global:
   extraEnv:
     open:
       TENANT: acme
-      TRICKY: 'a"b\c$d<e>'
+      TRICKY: 'a"b\c$d<e>`f'
     secret:
       TOKEN: s3cret
