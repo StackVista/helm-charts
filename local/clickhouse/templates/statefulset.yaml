@@ -425,9 +425,6 @@ spec:
             - mountPath: /app/entrypoint.sh
               name: clickhouse-backup-scripts
               subPath: entrypoint.sh
-        {{- if $.Values.sidecars }}
-        {{- include "common.tplvalues.render" ( dict "value" $.Values.sidecars "context" $) | nindent 8 }}
-        {{- end }}
       volumes:
         - name: scripts
           configMap:

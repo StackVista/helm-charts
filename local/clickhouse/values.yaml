@@ -626,17 +626,6 @@ extraVolumeMounts:
   - mountPath: /app/post_restore.sh
     name: clickhouse-backup-scripts
     subPath: post_restore.sh
-## @param sidecars Add additional sidecar containers to the ClickHouse pod(s)
-## e.g:
-## sidecars:
-##   - name: your-image-name
-##     image: your-image
-##     imagePullPolicy: Always
-##     ports:
-##       - name: portname
-##         containerPort: 1234
-##
-sidecars: []
 ## @param initContainers Add additional init containers to the ClickHouse pod(s)
 ## ref: https://kubernetes.io/docs/concepts/workloads/pods/init-containers/
 ## e.g:
@@ -754,7 +743,7 @@ service:
   ## @param service.annotations Additional custom annotations for ClickHouse service
   ##
   annotations: {}
-  ## @param service.extraPorts Extra ports to expose in ClickHouse service (normally used with the `sidecars` value)
+  ## @param service.extraPorts Extra ports to expose in ClickHouse service
   ##
   extraPorts: []
   ## @param service.sessionAffinity Control where client requests go, to the same pod or round-robin

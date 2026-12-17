@@ -270,7 +270,6 @@ changes the checksum once when global backups are enabled, triggering a pod roll
 | serviceAccount.create | bool | `true` |  |
 | serviceAccount.name | string | `""` |  |
 | shards | int | `1` |  |
-| sidecars | list | `[]` |  |
 | startdbScripts | object | `{}` |  |
 | startdbScriptsSecret | string | `""` |  |
 | startupProbe.enabled | bool | `false` |  |
