@@ -23,6 +23,20 @@ func TestDeprecatedBackupEnableShouldFail(t *testing.T) {
 	require.Contains(t, err.Error(), "Please use `global.backup.enabled=true` instead of `backup.enabled=true`")
 }
 
+func TestClickHouseSidecarsRemoved(t *testing.T) {
+	t.Parallel()
+
+	_, err := helmtestutil.RenderHelmTemplateOpts(t, "suse-observability", &helm.Options{
+		ValuesFiles: []string{"values/backup_config_default.yaml"},
+		SetValues: map[string]string{
+			"clickhouse.sidecars[0].securityContext.runAsUser": "null",
+		},
+		KubectlOptions: &k8s.KubectlOptions{Namespace: "suse-observability"},
+	})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "clickhouse.sidecars is removed")
+}
+
 var backupAlwaysEnabledCronjobs = []string{
 	"suse-observability-backup-conf",
 }

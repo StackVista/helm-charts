@@ -6,6 +6,12 @@ global:
   commonLabels: {}
   # global.features -- Feature switches for SUSE Observability.
   features: {}
+  logArchive:
+    enabled: false
+    bucket: ""
+    region: eu-central-1
+    endpoint: ""
+    prefix: logs
   # Wait image for init containers
   wait:
     image:
@@ -107,6 +113,15 @@ configMap:
 # Base collector configuration.
 # Supports templating. To escape existing instances of {{ }}, use {{` <original content> `}}.
 # For example, {{ REDACTED_EMAIL }} becomes {{` {{ REDACTED_EMAIL }} `}}.
+logArchive:
+  # logArchive.fromExternalSecret -- Existing Secret with access_key_id and secret_access_key for archive writes.
+  fromExternalSecret: ""
+  batchTimeout: 2s
+  maxRecordsPerFile: 20000
+  maxBytesPerFile: 16777216
+  maxConcurrentRequests: 2
+  timeout: 10s
+
 config:
   receivers:
     otlp:

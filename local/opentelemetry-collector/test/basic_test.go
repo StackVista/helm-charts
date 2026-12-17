@@ -244,6 +244,9 @@ func TestOtelLogsClickHousePipeline(t *testing.T) {
 		assert.Equal(t, map[string]interface{}{
 			"batch": map[string]interface{}{"sizer": "items", "flush_timeout": "2s", "min_size": 10000, "max_size": 20000},
 		}, logsExporter["sending_queue"])
+		assert.Equal(t, config.Exporters["clickhousests"]["retry_on_failure"], logsExporter["retry_on_failure"])
+		assert.Contains(t, config.Service.Pipelines["logs"].Processors, "batch")
+		assert.Contains(t, config.Service.Pipelines["traces/clickhouse"].Processors, "batch")
 
 		// The traces exporter is untouched: no logs keys, no queue batching.
 		assert.NotContains(t, config.Exporters["clickhousests"], "create_logs_table")

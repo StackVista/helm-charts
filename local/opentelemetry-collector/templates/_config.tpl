@@ -7,6 +7,10 @@
 {{- $logsExporter := mustMergeOverwrite (deepCopy (index $config.exporters "clickhousests")) (include "opentelemetry-collector.otelLogsExporter" . | fromYaml) }}
 {{- $_ := set $config.exporters "clickhousests/logs" $logsExporter }}
 {{- $config = mustMergeOverwrite $config (include "opentelemetry-collector.otelLogsConfig" . | fromYaml) }}
+{{- if and (.Values.global.features).experimentalOtelLogArchive .Values.global.logArchive.enabled }}
+{{- $config = mustMergeOverwrite $config (include "opentelemetry-collector.logArchiveConfig" . | fromYaml) }}
+{{- $_ := set $config.service "extensions" (append $config.service.extensions "stsarchiveparquet" | uniq) }}
+{{- end }}
 {{- end }}
 {{- $config | toYaml }}
 {{- end }}
@@ -29,6 +33,58 @@ sending_queue:
     flush_timeout: 2s
     min_size: 10000
     max_size: 20000
+{{- end }}
+
+{{- define "opentelemetry-collector.logArchiveConfig" -}}
+{{- $archive := .Values.global.logArchive }}
+{{- with .Values.logArchive }}
+extensions:
+  stsarchiveparquet: {}
+processors:
+  batch/logArchive:
+    timeout: {{ .batchTimeout | quote }}
+    send_batch_size: {{ .maxRecordsPerFile }}
+    send_batch_max_size: {{ .maxRecordsPerFile }}
+exporters:
+  awss3/logs:
+    encoding: stsarchiveparquet
+    encoding_file_extension: parquet
+    s3uploader:
+      {{- if .fromExternalSecret }}
+      access_key: ${env:LOG_ARCHIVE_ACCESS_KEY_ID}
+      secret_key: ${env:LOG_ARCHIVE_SECRET_ACCESS_KEY}
+      {{- end }}
+      region: {{ $archive.region | quote }}
+      s3_bucket: {{ $archive.bucket | quote }}
+      endpoint: {{ $archive.endpoint | quote }}
+      s3_force_path_style: {{ ne $archive.endpoint "" }}
+      s3_prefix: {{ $archive.prefix | quote }}
+      s3_partition_timezone: UTC
+      s3_partition_format: "%Y-%m-%d_%H"
+      file_prefix: data-
+      unique_key_func_name: uuidv7
+      retry_max_attempts: 1
+    timeout: {{ .timeout | quote }}
+    retry_on_failure:
+      enabled: false
+    sending_queue:
+      enabled: true
+      sizer: requests
+      queue_size: 64
+      num_consumers: {{ .maxConcurrentRequests }}
+      block_on_overflow: false
+      wait_for_result: false
+      batch:
+        sizer: bytes
+        min_size: 1
+        max_size: {{ .maxBytesPerFile }}
+service:
+  pipelines:
+    logs/archive:
+      receivers: [forward]
+      processors: [resource/removeStsApiKey, attributes/removeStsApiKey, batch/logArchive]
+      exporters: [awss3/logs]
+{{- end }}
 {{- end }}
 
 {{- define "opentelemetry-collector.otelLogsConfig" -}}
