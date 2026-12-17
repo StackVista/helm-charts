@@ -12,6 +12,12 @@
 ## @param global.storageClass Global StorageClass for Persistent Volume(s)
 ##
 global:
+  logArchive:
+    enabled: false
+    bucket: ""
+    region: eu-central-1
+    endpoint: ""
+    prefix: logs
   backup:
     enabled: false
   imageRegistry: ""
@@ -1076,6 +1082,11 @@ volumePermissions:
 
 ## @section Other Parameters
 ##
+
+logArchiveReader:
+  fromExternalSecret: ""
+  roleArn: ""
+  useEnvironmentCredentials: false
 
 ## ServiceAccount configuration
 ##

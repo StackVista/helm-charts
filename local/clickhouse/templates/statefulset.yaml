@@ -5,6 +5,8 @@ SPDX-License-Identifier: APACHE-2.0
 
 {{- $replicaCount := include "common.sizing.clickhouse.effectiveReplicaCount" . -}}
 {{- $configuration := include "clickhouse.backup.connection" . | fromYaml -}}
+{{- $archiveConfig := include "clickhouse.logArchive.collection" . }}
+{{- $archiveSecret := and $archiveConfig .Values.logArchiveReader.fromExternalSecret }}
 {{- $shards := .Values.shards | int }}
 {{- range $i, $e := until $shards }}
 apiVersion: {{ include "common.capabilities.statefulset.apiVersion" $ }}
@@ -34,6 +36,9 @@ spec:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
         checksum/config-extra: {{ include (print $.Template.BasePath "/configmap-extra.yaml") $ | sha256sum }}
         checksum/config-users-extra: {{ include (print $.Template.BasePath "/configmap-users-extra.yaml") $ | sha256sum }}
+        {{- with $archiveConfig }}
+        checksum/log-archive: {{ . | sha256sum }}
+        {{- end }}
         {{- if $.Values.global.backup.enabled }}
         {{- include "common.annotations.checksumObject" (dict "value" $.Values.global.s3proxy.credentials "name" "checksum/s3proxy-credentials") | nindent 8 }}
         {{- include "common.annotations.checksumObject" (dict "value" (dict "backup" (omit $.Values.backup "s3" "tolerations" "affinity") "connection" $configuration) "name" "checksum/backup-config") | nindent 8 }}
@@ -211,6 +216,18 @@ spec:
             {{- end }}
             - name: CLICKHOUSE_ADMIN_USER
               value: {{ $.Values.auth.username | quote }}
+            {{- if $archiveSecret }}
+            - name: LOG_ARCHIVE_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $archiveSecret | quote }}
+                  key: access_key_id
+            - name: LOG_ARCHIVE_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $archiveSecret | quote }}
+                  key: secret_access_key
+            {{- end }}
             - name: CLICKHOUSE_SHARD_ID
               value: {{ printf "shard%d" $i | quote }}
             - name: CLICKHOUSE_REPLICA_ID
@@ -230,8 +247,17 @@ spec:
             - name: CLICKHOUSE_TLS_CA_FILE
               value: {{ include "clickhouse.tlsCACert" $ | quote }}
             {{- end }}
-            {{- if $.Values.extraEnvVars }}
-            {{- include "common.tplvalues.render" (dict "value" $.Values.extraEnvVars "context" $) | nindent 12 }}
+            {{- with $.Values.extraEnvVars }}
+            {{- $extras := include "common.tplvalues.render" (dict "value" . "context" $) }}
+            {{- if $archiveSecret }}
+            {{- range $env := fromYamlArray $extras }}
+            {{- if not (has $env.name (list "LOG_ARCHIVE_ACCESS_KEY_ID" "LOG_ARCHIVE_SECRET_ACCESS_KEY")) }}
+            {{- list $env | toYaml | nindent 12 }}
+            {{- end }}
+            {{- end }}
+            {{- else }}
+            {{- $extras | nindent 12 }}
+            {{- end }}
             {{- end }}
             {{- if $.Values.keeper.enabled }}
             {{- $replicas := $.Values.replicaCount | int }}
@@ -326,6 +352,11 @@ spec:
               mountPath: /bitnami/clickhouse
             - name: config
               mountPath: /bitnami/clickhouse/etc/conf.d/default
+          {{- if $archiveConfig }}
+            - name: log-archive
+              mountPath: /bitnami/clickhouse/etc/conf.d/log-archive
+              readOnly: true
+          {{- end }}
           {{- if or $.Values.extraOverridesConfigmap $.Values.extraOverrides }}
             - name: extra-config
               mountPath: /bitnami/clickhouse/etc/conf.d/extra-configmap
@@ -433,6 +464,11 @@ spec:
         - name: config
           configMap:
             name: {{ template "clickhouse.configmapName" $ }}
+        {{- if $archiveConfig }}
+        - name: log-archive
+          configMap:
+            name: {{ include "common.names.fullname" $ }}-log-archive
+        {{- end }}
         {{- if or $.Values.initdbScriptsSecret $.Values.initdbScripts }}
         - name: custom-init-scripts
           secret:

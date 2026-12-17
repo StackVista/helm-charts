@@ -156,6 +156,13 @@ stackstate.edition = "{{- .Values.stackstate.deployment.edition -}}"
 {{- end }}
 stackstate.applicationDomains = {{ toJson $domains }}
 {{- include "stackstate.service.configmap.clickhouseconfig" . }}
+{{- $archiveReader := include "clickhouse.logArchiveReaderMode" .Values.clickhouse }}
+{{- if and $archiveReader .Values.global.logArchive.endpoint }}
+stackstate.clickHouse.parameters.clickhouse_setting_s3_uri_style = "path"
+{{- end }}
+{{- if eq $archiveReader "pod" }}
+stackstate.clickHouse.parameters.clickhouse_setting_s3_allow_server_credentials_in_user_queries = "1"
+{{- end }}
 {{- include "stackstate.config.email" . }}
 
 {{/*
