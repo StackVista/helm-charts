@@ -3538,7 +3538,7 @@ opentelemetry-collector:
     repository: stackstate/sts-opentelemetry-collector
     # opentelemetry-collector.image.tag -- Container image tag for 'opentelemetry-collector' containers.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "v0.0.83"
+    tag: "v0.0.85"
   # opentelemetry-collector.resources -- Resource allocation for the OpenTelemetry collector pods.
   # @section -- Public
   resources:
