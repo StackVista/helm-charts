@@ -231,6 +231,11 @@ Internal dependency of the suse-observability chart; not supported as a standalo
 | gateway.timeouts | object | `{}` | Optional timeouts for HTTPRoute rules. |
 | global.commonLabels | object | `{}` |  |
 | global.features | object | `{}` | Feature switches for SUSE Observability. |
+| global.logArchive.bucket | string | `""` |  |
+| global.logArchive.enabled | bool | `false` |  |
+| global.logArchive.endpoint | string | `""` |  |
+| global.logArchive.prefix | string | `"logs"` |  |
+| global.logArchive.region | string | `"eu-central-1"` |  |
 | global.wait.image.pullPolicy | string | `""` | Image pull policy for wait containers. |
 | global.wait.image.registry | string | `""` | Base container image registry for wait containers. |
 | global.wait.image.repository | string | `""` | Base container image repository for wait containers. |
@@ -250,16 +255,10 @@ Internal dependency of the suse-observability chart; not supported as a standalo
 | livenessProbe.httpGet.path | string | `"/"` |  |
 | livenessProbe.httpGet.port | int | `13133` |  |
 | logArchive.batchTimeout | string | `"2s"` |  |
-| logArchive.bucket | string | `""` |  |
-| logArchive.enabled | bool | `false` |  |
-| logArchive.endpoint | string | `""` |  |
-| logArchive.forcePathStyle | bool | `false` |  |
 | logArchive.fromExternalSecret | string | `""` | Existing Secret with access_key_id and secret_access_key for archive writes. |
 | logArchive.maxBytesPerFile | int | `16777216` |  |
 | logArchive.maxConcurrentRequests | int | `2` |  |
 | logArchive.maxRecordsPerFile | int | `20000` |  |
-| logArchive.prefix | string | `"logs"` |  |
-| logArchive.region | string | `"eu-central-1"` |  |
 | logArchive.timeout | string | `"10s"` |  |
 | mode | string | `"statefulset"` |  |
 | nameOverride | string | `""` |  |

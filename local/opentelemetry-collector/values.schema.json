@@ -24,12 +24,6 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "enabled",
-        "bucket",
-        "region",
-        "endpoint",
-        "forcePathStyle",
-        "prefix",
         "batchTimeout",
         "maxRecordsPerFile",
         "maxBytesPerFile",
@@ -37,28 +31,8 @@
         "timeout"
       ],
       "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
         "fromExternalSecret": {
           "type": "string"
-        },
-        "bucket": {
-          "type": "string"
-        },
-        "region": {
-          "type": "string"
-        },
-        "endpoint": {
-          "type": "string",
-          "pattern": "^$|^https?://[^/?#@\\s]+(/[^?#\\s]*)?$"
-        },
-        "forcePathStyle": {
-          "type": "boolean"
-        },
-        "prefix": {
-          "type": "string",
-          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$"
         },
         "maxRecordsPerFile": {
           "type": "integer",
@@ -89,6 +63,36 @@
     "global": {
       "type": "object",
       "properties": {
+        "logArchive": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "bucket",
+            "region",
+            "endpoint",
+            "prefix"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "bucket": {
+              "type": "string"
+            },
+            "region": {
+              "type": "string"
+            },
+            "endpoint": {
+              "type": "string",
+              "pattern": "^$|^https?://[^/?#@\\s]+(/[^?#\\s]*)?$"
+            },
+            "prefix": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$"
+            }
+          }
+        },
         "features": {
           "type": "object",
           "properties": {

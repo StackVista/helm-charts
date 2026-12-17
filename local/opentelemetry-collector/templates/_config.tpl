@@ -7,7 +7,7 @@
 {{- $logsExporter := mustMergeOverwrite (deepCopy (index $config.exporters "clickhousests")) (include "opentelemetry-collector.otelLogsExporter" . | fromYaml) }}
 {{- $_ := set $config.exporters "clickhousests/logs" $logsExporter }}
 {{- $config = mustMergeOverwrite $config (include "opentelemetry-collector.otelLogsConfig" . | fromYaml) }}
-{{- if and (.Values.global.features).experimentalOtelLogArchive .Values.logArchive.enabled }}
+{{- if and (.Values.global.features).experimentalOtelLogArchive .Values.global.logArchive.enabled }}
 {{- $config = mustMergeOverwrite $config (include "opentelemetry-collector.logArchiveConfig" . | fromYaml) }}
 {{- $_ := set $config.service "extensions" (append $config.service.extensions "stsarchiveparquet" | uniq) }}
 {{- end }}
@@ -36,6 +36,7 @@ sending_queue:
 {{- end }}
 
 {{- define "opentelemetry-collector.logArchiveConfig" -}}
+{{- $archive := .Values.global.logArchive }}
 {{- with .Values.logArchive }}
 extensions:
   stsarchiveparquet: {}
@@ -53,11 +54,11 @@ exporters:
       access_key: ${env:LOG_ARCHIVE_ACCESS_KEY_ID}
       secret_key: ${env:LOG_ARCHIVE_SECRET_ACCESS_KEY}
       {{- end }}
-      region: {{ .region | quote }}
-      s3_bucket: {{ .bucket | quote }}
-      endpoint: {{ .endpoint | quote }}
-      s3_force_path_style: {{ .forcePathStyle }}
-      s3_prefix: {{ .prefix | quote }}
+      region: {{ $archive.region | quote }}
+      s3_bucket: {{ $archive.bucket | quote }}
+      endpoint: {{ $archive.endpoint | quote }}
+      s3_force_path_style: {{ ne $archive.endpoint "" }}
+      s3_prefix: {{ $archive.prefix | quote }}
       s3_partition_timezone: UTC
       s3_partition_format: "%Y-%m-%d_%H"
       file_prefix: data-

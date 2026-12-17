@@ -140,6 +140,11 @@ changes the checksum once when global backups are enabled, triggering a pod roll
 | global.backup.enabled | bool | `false` |  |
 | global.imagePullSecrets | list | `[]` |  |
 | global.imageRegistry | string | `""` |  |
+| global.logArchive.bucket | string | `""` |  |
+| global.logArchive.enabled | bool | `false` |  |
+| global.logArchive.endpoint | string | `""` |  |
+| global.logArchive.prefix | string | `"logs"` |  |
+| global.logArchive.region | string | `"eu-central-1"` |  |
 | global.storageClass | string | `""` |  |
 | hostAliases | list | `[]` |  |
 | image.debug | bool | `false` |  |
@@ -175,6 +180,9 @@ changes the checksum once when global backups are enabled, triggering a pod roll
 | livenessProbe.periodSeconds | int | `10` |  |
 | livenessProbe.successThreshold | int | `1` |  |
 | livenessProbe.timeoutSeconds | int | `1` |  |
+| logArchiveReader.fromExternalSecret | string | `""` |  |
+| logArchiveReader.roleArn | string | `""` |  |
+| logArchiveReader.useEnvironmentCredentials | bool | `false` |  |
 | logLevel | string | `"information"` |  |
 | mergeTree.maxReplicatedLogsToKeep | int | `250` |  |
 | mergeTree.maxReplicatedMergesInQueue | int | `250` |  |

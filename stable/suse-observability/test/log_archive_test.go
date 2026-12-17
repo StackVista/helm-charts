@@ -15,8 +15,8 @@ import (
 func archiveValues() map[string]string {
 	return map[string]string{
 		"global.features.experimentalOtelLogArchive": "true",
-		"opentelemetry-collector.logArchive.enabled": "true",
-		"opentelemetry-collector.logArchive.bucket":  "example-log-archive",
+		"global.logArchive.enabled":                  "true",
+		"global.logArchive.bucket":                   "example-log-archive",
 	}
 }
 
@@ -37,7 +37,11 @@ func TestLogArchiveFanout(t *testing.T) {
 	disabled, disabledResources := renderedLogsConfig(t, nil)
 	values := archiveValues()
 	for key, value := range map[string]string{
-		"region": "eu-west-1", "endpoint": "https://s3.example.com", "forcePathStyle": "true", "prefix": "installations/example/logs",
+		"region": "eu-west-1", "endpoint": "https://s3.example.com", "prefix": "installations/example/logs",
+	} {
+		values["global.logArchive."+key] = value
+	}
+	for key, value := range map[string]string{
 		"batchTimeout": "5s", "maxRecordsPerFile": "123", "maxBytesPerFile": "1048576", "maxConcurrentRequests": "3", "timeout": "8s",
 	} {
 		values["opentelemetry-collector.logArchive."+key] = value
@@ -95,7 +99,7 @@ func TestLogArchiveDisabledByDefault(t *testing.T) {
 func TestLogArchiveRequiresExperimentalFlag(t *testing.T) {
 	baselineConfig, baseline := renderedLogsConfig(t, nil)
 	values := map[string]string{
-		"opentelemetry-collector.logArchive.enabled":            "true",
+		"global.logArchive.enabled":                             "true",
 		"opentelemetry-collector.logArchive.fromExternalSecret": "archive-writer",
 		"clickhouse.logArchiveReader.fromExternalSecret":        "archive-reader",
 	}
@@ -108,6 +112,22 @@ func TestLogArchiveRequiresExperimentalFlag(t *testing.T) {
 	}
 	assert.Equal(t, baseline.Deployments["suse-observability-api"].Spec.Template.Spec.Containers[0].Env,
 		resources.Deployments["suse-observability-api"].Spec.Template.Spec.Containers[0].Env)
+}
+
+func TestLogArchiveDisabledWithReaderConfigured(t *testing.T) {
+	values := archiveValues()
+	values["global.logArchive.enabled"] = "false"
+	values["global.logArchive.endpoint"] = "https://gateway.s3.example.org"
+	values["clickhouse.logArchiveReader.useEnvironmentCredentials"] = "true"
+	config, resources := renderedLogsConfig(t, values)
+	assert.NotContains(t, config["exporters"], "awss3/logs")
+	assert.NotContains(t, resources.ConfigMaps, "suse-observability-clickhouse-log-archive")
+	assert.NotContains(t, resources.Statefulsets["suse-observability-clickhouse-shard0"].Spec.Template.Annotations, "checksum/log-archive")
+	assert.NotContains(t, resources.ConfigMaps["suse-observability-api"].Data["application_stackstate.conf"], "s3_allow_server_credentials_in_user_queries")
+	assert.NotContains(t, resources.ConfigMaps["suse-observability-api"].Data["application_stackstate.conf"], "s3_uri_style")
+	for _, env := range resources.Deployments["suse-observability-api"].Spec.Template.Spec.Containers[0].Env {
+		assert.NotEqual(t, "OTEL_LOGS_COLD_PARTITION_INTERVAL", env.Name)
+	}
 }
 
 func TestLogArchivePreservesHotOverrides(t *testing.T) {
@@ -126,7 +146,7 @@ func TestLogArchivePreservesHotOverrides(t *testing.T) {
 	}
 	enabled, _ := renderedLogsConfig(t, values)
 	assert.Equal(t, "2s", enabled["processors"].(map[string]interface{})["batch/logArchive"].(map[string]interface{})["timeout"])
-	values["opentelemetry-collector.logArchive.enabled"] = "false"
+	values["global.logArchive.enabled"] = "false"
 	disabled, _ := renderedLogsConfig(t, values)
 	assertHotConfigPreserved(t, disabled, enabled)
 }
@@ -136,8 +156,8 @@ func TestLogArchiveValidation(t *testing.T) {
 		name, field, value, message string
 	}{
 		{"feature", "global.features.experimentalOtelLogs", "false", "requires global.features.experimentalOtelLogs"},
-		{"bucket", "opentelemetry-collector.logArchive.bucket", "", "logArchive.bucket is required"},
-		{"region", "opentelemetry-collector.logArchive.region", "", "logArchive.region is required"},
+		{"bucket", "global.logArchive.bucket", "", "logArchive.bucket is required"},
+		{"region", "global.logArchive.region", "", "logArchive.region is required"},
 		{"alternate", "opentelemetry-collector.alternateConfig.receivers.otlp.protocols.http.endpoint", "0.0.0.0:4318", "requires generated configuration"},
 		{"external", "opentelemetry-collector.configMap.existingName", "example-config", "requires generated configuration"},
 		{"create", "opentelemetry-collector.configMap.create", "false", "requires generated configuration"},
@@ -146,8 +166,8 @@ func TestLogArchiveValidation(t *testing.T) {
 		{"small-file", "opentelemetry-collector.logArchive.maxBytesPerFile", "1", "maxBytesPerFile"},
 		{"concurrency", "opentelemetry-collector.logArchive.maxConcurrentRequests", "0", "maxConcurrentRequests"},
 		{"partition", "opentelemetry-collector.logArchive.partitionInterval", "daily", "partitionInterval"},
-		{"prefix", "opentelemetry-collector.logArchive.prefix", "logs/../example", "prefix"},
-		{"endpoint", "opentelemetry-collector.logArchive.endpoint", "https://user:password@example.com", "endpoint"},
+		{"prefix", "global.logArchive.prefix", "logs/../example", "prefix"},
+		{"endpoint", "global.logArchive.endpoint", "https://user:password@example.com", "endpoint"},
 		{"credentials", "opentelemetry-collector.logArchive.accessKey", "unsupported", "accessKey"},
 		{"batch-timeout", "opentelemetry-collector.logArchive.batchTimeout", "0s", "logArchive.batchTimeout must be positive"},
 		{"timeout", "opentelemetry-collector.logArchive.timeout", "0s", "must be positive"},
@@ -177,7 +197,7 @@ func TestLogArchiveWriterCredentials(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			values := archiveValues()
-			values["opentelemetry-collector.logArchive.enabled"] = tc.enabled
+			values["global.logArchive.enabled"] = tc.enabled
 			values["opentelemetry-collector.logArchive.fromExternalSecret"] = tc.secret
 			config, resources := renderedLogsConfig(t, values)
 			pod := resources.Statefulsets["suse-observability-otel-collector"].Spec.Template.Spec
@@ -211,16 +231,17 @@ func TestLogArchiveReader(t *testing.T) {
 	assert.NotContains(t, disabled.ConfigMaps, name)
 	assert.NotContains(t, disabled.Statefulsets["suse-observability-clickhouse-shard0"].Spec.Template.Annotations, "checksum/log-archive")
 	values["clickhouse.logArchiveReader.fromExternalSecret"] = "archive-reader"
-	values["clickhouse.serviceAccount.name"] = "archive-pod"
+	values["clickhouse.logArchiveReader.useEnvironmentCredentials"] = "true"
 	values["clickhouse.logArchiveReader.roleArn"] = "arn:aws:iam::000000000000:role/example-reader"
-	values["opentelemetry-collector.logArchive.prefix"] = "installations/example/logs"
-	values["opentelemetry-collector.logArchive.endpoint"] = "https://s3.example.com"
-	values["opentelemetry-collector.logArchive.forcePathStyle"] = "true"
+	values["global.logArchive.prefix"] = "installations/example/logs"
+	values["global.logArchive.endpoint"] = "https://gateway.s3.example.org"
 	values["clickhouse.shards"] = "2"
 	_, result := renderedLogsConfig(t, values)
-	assert.NotContains(t, result.ConfigMaps["suse-observability-api"].Data["application_stackstate.conf"], "s3_allow_server_credentials_in_user_queries")
+	backendConfig := result.ConfigMaps["suse-observability-api"].Data["application_stackstate.conf"]
+	assert.Contains(t, backendConfig, `stackstate.clickHouse.parameters.clickhouse_setting_s3_uri_style = "path"`)
+	assert.NotContains(t, backendConfig, "s3_allow_server_credentials_in_user_queries")
 	xml := result.ConfigMaps[name].Data["log-archive.xml"]
-	require.Contains(t, xml, `<url overridable="false">https://s3.example.com/example-log-archive/installations/example/logs/</url>`)
+	require.Contains(t, xml, `<url overridable="false">https://gateway.s3.example.org/example-log-archive/installations/example/logs/</url>`)
 	require.Contains(t, xml, `<secret_access_key from_env="LOG_ARCHIVE_SECRET_ACCESS_KEY"`)
 	assert.NotContains(t, xml, "role_arn")
 	assert.NotContains(t, xml, "use_environment_credentials")
@@ -270,6 +291,7 @@ func TestLogArchiveReaderPodIdentity(t *testing.T) {
 	const setting = "clickhouse_setting_s3_allow_server_credentials_in_user_queries"
 	values := archiveValues()
 	values[`clickhouse.serviceAccount.annotations.eks\.amazonaws\.com/role-arn`] = role
+	values["clickhouse.logArchiveReader.useEnvironmentCredentials"] = "true"
 	_, r := renderedLogsConfig(t, values)
 	pod := r.Statefulsets["suse-observability-clickhouse-shard0"].Spec.Template
 	assert.Equal(t, role, r.ServiceAccounts[pod.Spec.ServiceAccountName].Annotations["eks.amazonaws.com/role-arn"])
@@ -287,37 +309,36 @@ func TestLogArchiveReaderExistingServiceAccount(t *testing.T) {
 	values := archiveValues()
 	values["clickhouse.serviceAccount.create"] = "false"
 	values["clickhouse.serviceAccount.name"] = "archive-pod"
-	_, r := renderedLogsConfig(t, values)
+	values[`clickhouse.serviceAccount.annotations.eks\.amazonaws\.com/role-arn`] = "arn:aws:iam::000000000000:role/example"
+	config, r := renderedLogsConfig(t, values)
+	assert.Contains(t, config["exporters"], "awss3/logs")
 	assert.NotContains(t, r.ServiceAccounts, "archive-pod")
 	assert.Equal(t, "archive-pod", r.Statefulsets["suse-observability-clickhouse-shard0"].Spec.Template.Spec.ServiceAccountName)
-	xml := r.ConfigMaps["suse-observability-clickhouse-log-archive"].Data["log-archive.xml"]
-	assert.Contains(t, xml, `<use_environment_credentials overridable="false">1</use_environment_credentials>`)
+	assert.NotContains(t, r.ConfigMaps, "suse-observability-clickhouse-log-archive")
+	assert.NotContains(t, r.ConfigMaps["suse-observability-api"].Data["application_stackstate.conf"], "s3_allow_server_credentials_in_user_queries")
 }
 
 func TestLogArchiveReaderRole(t *testing.T) {
 	values := archiveValues()
 	values["clickhouse.logArchiveReader.roleArn"] = "arn:aws:iam::000000000000:role/example-reader"
+	values["clickhouse.logArchiveReader.useEnvironmentCredentials"] = "true"
 	values["stackstate.features.server.split"] = "false"
-	_, result := renderedLogsConfig(t, values)
+	config, result := renderedLogsConfig(t, values)
+	uploader := config["exporters"].(map[string]interface{})["awss3/logs"].(map[string]interface{})["s3uploader"].(map[string]interface{})
+	assert.Equal(t, false, uploader["s3_force_path_style"])
 	xml := result.ConfigMaps["suse-observability-clickhouse-log-archive"].Data["log-archive.xml"]
 	assert.Contains(t, xml, `<url overridable="false">https://example-log-archive.s3.eu-central-1.amazonaws.com/logs/</url>`)
 	assert.Contains(t, xml, `<role_arn overridable="false">arn:aws:iam::000000000000:role/example-reader</role_arn>`)
 	assert.NotContains(t, xml, "access_key")
 	assert.NotContains(t, result.ConfigMaps[monolithComponent].Data["application_stackstate.conf"], "s3_allow_server_credentials_in_user_queries")
+	assert.NotContains(t, result.ConfigMaps[monolithComponent].Data["application_stackstate.conf"], "s3_uri_style")
 	assert.Contains(t, result.Deployments[monolithComponent].Spec.Template.Spec.Containers[0].Env, corev1.EnvVar{Name: "OTEL_LOGS_COLD_PARTITION_INTERVAL", Value: "hourly"})
 }
 
 func TestLogArchiveReaderRejectsInvalidEndpoint(t *testing.T) {
-	for _, tc := range []struct{ field, value, message string }{
-		{"opentelemetry-collector.logArchive.endpoint", "https://s3.example.com/gateway", "root S3 endpoint"},
-		{"opentelemetry-collector.logArchive.endpoint", "https://objects.example.com", "forcePathStyle=true"},
-	} {
-		t.Run(tc.value, func(t *testing.T) {
-			values := archiveValues()
-			values["clickhouse.logArchiveReader.fromExternalSecret"] = "archive-reader"
-			values[tc.field] = tc.value
-			_, err := helmtestutil.RenderHelmTemplateOpts(t, "suse-observability", &helm.Options{ValuesFiles: []string{"values/otel_logs_with_traces_valid.yaml"}, SetValues: values})
-			require.ErrorContains(t, err, tc.message)
-		})
-	}
+	values := archiveValues()
+	values["clickhouse.logArchiveReader.fromExternalSecret"] = "archive-reader"
+	values["global.logArchive.endpoint"] = "https://s3.example.com/gateway"
+	_, err := helmtestutil.RenderHelmTemplateOpts(t, "suse-observability", &helm.Options{ValuesFiles: []string{"values/otel_logs_with_traces_valid.yaml"}, SetValues: values})
+	require.ErrorContains(t, err, "root S3 endpoint")
 }

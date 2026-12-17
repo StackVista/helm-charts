@@ -3,10 +3,10 @@ Copyright VMware, Inc.
 SPDX-License-Identifier: APACHE-2.0
 */}}
 
-{{- define "clickhouse.statefulsets" -}}
 {{- $replicaCount := include "common.sizing.clickhouse.effectiveReplicaCount" . -}}
 {{- $configuration := include "clickhouse.backup.connection" . | fromYaml -}}
-{{- $archiveSecret := and .ArchiveConfig .Values.logArchiveReader.fromExternalSecret }}
+{{- $archiveConfig := include "clickhouse.logArchive.collection" . }}
+{{- $archiveSecret := and $archiveConfig .Values.logArchiveReader.fromExternalSecret }}
 {{- $shards := .Values.shards | int }}
 {{- range $i, $e := until $shards }}
 apiVersion: {{ include "common.capabilities.statefulset.apiVersion" $ }}
@@ -36,7 +36,7 @@ spec:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
         checksum/config-extra: {{ include (print $.Template.BasePath "/configmap-extra.yaml") $ | sha256sum }}
         checksum/config-users-extra: {{ include (print $.Template.BasePath "/configmap-users-extra.yaml") $ | sha256sum }}
-        {{- with $.ArchiveConfig }}
+        {{- with $archiveConfig }}
         checksum/log-archive: {{ . | sha256sum }}
         {{- end }}
         {{- if $.Values.global.backup.enabled }}
@@ -352,7 +352,7 @@ spec:
               mountPath: /bitnami/clickhouse
             - name: config
               mountPath: /bitnami/clickhouse/etc/conf.d/default
-          {{- if $.ArchiveConfig }}
+          {{- if $archiveConfig }}
             - name: log-archive
               mountPath: /bitnami/clickhouse/etc/conf.d/log-archive
               readOnly: true
@@ -467,7 +467,7 @@ spec:
         - name: config
           configMap:
             name: {{ template "clickhouse.configmapName" $ }}
-        {{- if $.ArchiveConfig }}
+        {{- if $archiveConfig }}
         - name: log-archive
           configMap:
             name: {{ include "common.names.fullname" $ }}-log-archive
@@ -551,8 +551,4 @@ spec:
         {{- include "common.storage.class" (dict "persistence" $.Values.persistence "global" $.Values.global) | nindent 8 }}
   {{- end }}
 ---
-{{- end }}
-{{- end }}
-{{- if not (and .Values.parentRendersStatefulSets (include "clickhouse.logArchiveReaderMode" .Values)) }}
-{{ include "clickhouse.statefulsets" . }}
 {{- end }}

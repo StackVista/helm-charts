@@ -28,13 +28,29 @@ global:
   # global.commonLabels -- Labels that will be added to all Deployments, StatefulSets, CronJobs, Jobs and their pods
   # @section -- Public
   commonLabels: {}
+  logArchive:
+    # global.logArchive.enabled -- Write a best-effort copy of OTel logs to S3 when both experimental OTel logs and log archive features are enabled.
+    # @section -- Public
+    enabled: false
+    # global.logArchive.bucket -- Existing archive bucket. Grant the Collector identity write access and the ClickHouse identity ListBucket on the archive prefix and GetObject on its files. The chart does not create IAM policies.
+    # @section -- Public
+    bucket: ""
+    # global.logArchive.region -- Object-storage region.
+    # @section -- Public
+    region: eu-central-1
+    # global.logArchive.endpoint -- Optional S3-compatible HTTP(S) endpoint. Custom endpoints use path-style addressing. Archive queries require a root endpoint.
+    # @section -- Public
+    endpoint: ""
+    # global.logArchive.prefix -- Archive root inside the bucket. Use a distinct prefix per installation when sharing a bucket.
+    # @section -- Public
+    prefix: logs
   features:
     # global.features.experimentalOtelLogs -- Enable OpenTelemetry-based log ingestion to signal to all components that they should support it
     # alongside legacy Elasticsearch-based log ingestion, preserving backwards compatibility between the two while OTel-based logs are
     # rolled out. This is a preproduction feature, usage may change in upcoming releases.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     experimentalOtelLogs: false
-    # global.features.experimentalOtelLogArchive -- Allow experimental OTel log archive writes and ClickHouse archive reads when opentelemetry-collector.logArchive.enabled is true.
+    # global.features.experimentalOtelLogArchive -- Allow experimental OTel log archive writes and ClickHouse archive reads when global.logArchive.enabled is true.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     experimentalOtelLogArchive: false
     # global.features.experimentalOtelClusterTopology -- Tell agents that the platform maps OTel cluster topology. Agents with the OTel Kubernetes topology exporter then stop sending legacy topology; older agents are unaffected. This is a preproduction feature: enable only once the Kubernetes StackPack has feature parity with Kubernetes-V2.
@@ -3416,25 +3432,25 @@ victoria-metrics:
       runAsUser: 65534
 clickhouse:
   serviceAccount:
-    # clickhouse.serviceAccount.name -- Name of the ClickHouse service account. Setting a name enables pod credentials for archive reads when the archive is enabled and no reader Secret or role is configured.
+    # clickhouse.serviceAccount.name -- Name of the ClickHouse service account.
     # @section -- Public
     name: ""
     # clickhouse.serviceAccount.create -- Create the ClickHouse service account. Set to false to use an existing account.
     # @section -- Public
     create: true
-    # clickhouse.serviceAccount.annotations -- Service-account annotations. An EKS role annotation enables pod credentials for archive reads.
+    # clickhouse.serviceAccount.annotations -- Service-account annotations.
     # @section -- Public
     annotations: {}
   logArchiveReader:
+    # clickhouse.logArchiveReader.useEnvironmentCredentials -- Allow backend ClickHouse queries to use the pod identity for S3 when neither a reader Secret nor roleArn is configured.
+    # @section -- Public
+    useEnvironmentCredentials: false
     # clickhouse.logArchiveReader.roleArn -- Optional separate IAM role for ClickHouse to assume when reading the archive. Used when fromExternalSecret is empty.
     # @section -- Public
     roleArn: ""
     # clickhouse.logArchiveReader.fromExternalSecret -- Existing Secret with access_key_id and secret_access_key for archive reads. Takes precedence over roleArn and service-account credentials. Restart ClickHouse after rotating these keys.
     # @section -- Public
     fromExternalSecret: ""
-  # clickhouse.parentRendersStatefulSets -- The platform supplies the Collector archive configuration when rendering ClickHouse shards.
-  # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-  parentRendersStatefulSets: true
   # clickhouse.podAnnotations -- Extra annotations on the ClickHouse pods. Merged with the chart's own annotations.
   # @section -- Public
   podAnnotations: {}
@@ -3550,27 +3566,9 @@ opentelemetry-collector:
     # @section -- Public
     annotations: {}
   logArchive:
-    # opentelemetry-collector.logArchive.enabled -- Write a best-effort archive copy of experimental OTel logs to S3. Also provision `log_archive_v1` for archive queries when a ClickHouse reader Secret, reader role, service-account name or EKS role annotation is configured. Requires global.features.experimentalOtelLogs, global.features.experimentalOtelLogArchive and a Collector image with awss3 and stsarchiveparquet.
-    # @section -- Public
-    enabled: false
     # opentelemetry-collector.logArchive.fromExternalSecret -- Existing Secret with access_key_id and secret_access_key for archive writes. Leave empty to use the AWS SDK credential chain. Restart the Collector after rotating the keys.
     # @section -- Public
     fromExternalSecret: ""
-    # opentelemetry-collector.logArchive.bucket -- Existing archive bucket. Grant the Collector identity write access and the ClickHouse identity ListBucket on the archive prefix and GetObject on its files. The chart does not create IAM policies.
-    # @section -- Public
-    bucket: ""
-    # opentelemetry-collector.logArchive.region -- Object-storage region.
-    # @section -- Public
-    region: eu-central-1
-    # opentelemetry-collector.logArchive.endpoint -- Optional S3-compatible HTTP(S) endpoint. For archive queries use the root endpoint; set forcePathStyle for custom hosts other than s3.* or s3-*.
-    # @section -- Public
-    endpoint: ""
-    # opentelemetry-collector.logArchive.forcePathStyle -- Use path-style S3 addressing.
-    # @section -- Public
-    forcePathStyle: false
-    # opentelemetry-collector.logArchive.prefix -- Archive root inside the bucket. Use a distinct prefix per installation when sharing a bucket.
-    # @section -- Public
-    prefix: logs
     # opentelemetry-collector.logArchive.batchTimeout -- How long the archive processor waits before flushing a partial batch.
     # @section -- Public
     batchTimeout: 2s
@@ -3608,7 +3606,7 @@ opentelemetry-collector:
     repository: stackstate/sts-opentelemetry-collector
     # opentelemetry-collector.image.tag -- Container image tag for 'opentelemetry-collector' containers.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "v0.0.84"
+    tag: "v0.0.85"
   # opentelemetry-collector.resources -- Resource allocation for the OpenTelemetry collector pods.
   # @section -- Public
   resources:

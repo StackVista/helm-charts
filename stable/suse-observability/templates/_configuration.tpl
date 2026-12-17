@@ -28,45 +28,6 @@ endpoint: {{ include "stackstate.s3proxy.endpoint" . | quote }}
 secretName: {{ include "stackstate.s3proxy.secretName" . | quote }}
 {{- end -}}
 
-{{- define "stackstate.logArchive.collection" -}}
-{{- $archive := (index .Values "opentelemetry-collector").logArchive -}}
-{{- $reader := .Values.clickhouse.logArchiveReader -}}
-{{- with $archive -}}
-{{- $endpoint := urlParse (default (printf "https://s3.%s.amazonaws.com" .region) .endpoint) -}}
-{{- $host := $endpoint.host -}}
-{{- $path := trimSuffix "/" $endpoint.path -}}
-{{- if $path }}{{ fail "log archive queries require a root S3 endpoint without a path" }}{{ end -}}
-{{- if and .endpoint (not .forcePathStyle) (not (regexMatch "^s3[.-]" $host)) }}{{ fail "set logArchive.forcePathStyle=true for archive queries on this S3-compatible endpoint" }}{{ end -}}
-{{- if or .forcePathStyle (and (eq $endpoint.scheme "https") (contains "." .bucket)) -}}
-  {{- $path = printf "%s/%s" $path .bucket -}}
-{{- else -}}
-  {{- $host = printf "%s.%s" .bucket $host -}}
-{{- end -}}
-{{- $url := printf "%s://%s%s/%s/" $endpoint.scheme $host $path .prefix | html -}}
-<clickhouse>
-  <s3>
-    <log_archive_v1>
-      <endpoint>{{ $url }}</endpoint>
-      <region>{{ .region | html }}</region>
-    </log_archive_v1>
-  </s3>
-  <named_collections>
-    <log_archive_v1>
-      <url overridable="false">{{ $url }}</url>
-      {{- if $reader.fromExternalSecret }}
-      <access_key_id from_env="LOG_ARCHIVE_ACCESS_KEY_ID" overridable="false"/>
-      <secret_access_key from_env="LOG_ARCHIVE_SECRET_ACCESS_KEY" hide_in_preprocessed="true" overridable="false"/>
-      {{- else if $reader.roleArn }}
-      <role_arn overridable="false">{{ $reader.roleArn | html }}</role_arn>
-      {{- else }}
-      <use_environment_credentials overridable="false">1</use_environment_credentials>
-      {{- end }}
-    </log_archive_v1>
-  </named_collections>
-</clickhouse>
-{{- end -}}
-{{- end -}}
-
 {{/* Bundled anomaly detection always targets this installation's router. */}}
 {{- define "anomaly-detection.stackstate.instance" -}}
 {{- include "stackstate.router.endpoint" . -}}

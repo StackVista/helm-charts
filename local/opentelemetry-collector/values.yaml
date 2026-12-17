@@ -6,6 +6,12 @@ global:
   commonLabels: {}
   # global.features -- Feature switches for SUSE Observability.
   features: {}
+  logArchive:
+    enabled: false
+    bucket: ""
+    region: eu-central-1
+    endpoint: ""
+    prefix: logs
   # Wait image for init containers
   wait:
     image:
@@ -110,12 +116,6 @@ configMap:
 logArchive:
   # logArchive.fromExternalSecret -- Existing Secret with access_key_id and secret_access_key for archive writes.
   fromExternalSecret: ""
-  enabled: false
-  bucket: ""
-  region: eu-central-1
-  endpoint: ""
-  forcePathStyle: false
-  prefix: logs
   batchTimeout: 2s
   maxRecordsPerFile: 20000
   maxBytesPerFile: 16777216

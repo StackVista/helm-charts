@@ -257,14 +257,3 @@ Precedence order: .Values.podLabels (highest) -> .Values.commonLabels (middle) -
 {{- include "common.tplvalues.render" ( dict "value" $labels "context" $ ) }}
 {{- end }}
 {{- end -}}
-
-{{/* The generated service account alone does not opt in to archive reads. */}}
-{{- define "clickhouse.logArchiveReaderMode" -}}
-{{- if (.global.features).experimentalOtelLogArchive -}}
-{{- $reader := .logArchiveReader | default dict -}}
-{{- if $reader.fromExternalSecret -}}secret
-{{- else if $reader.roleArn -}}role
-{{- else if or .serviceAccount.name (index (.serviceAccount.annotations | default dict) "eks.amazonaws.com/role-arn") -}}pod
-{{- end -}}
-{{- end -}}
-{{- end -}}
