@@ -1,0 +1,16 @@
+global:
+  features:
+    experimentalOtelNodeCollector: true
+
+stackstate:
+  apiKey: test-api-key
+  cluster:
+    name: test-cluster
+  url: https://my-suse-observability-instance.com/receiver/stsAgent
+
+otel:
+  enabled: true
+  nodeCollector:
+    enabled: true
+    pprof:
+      enabled: false

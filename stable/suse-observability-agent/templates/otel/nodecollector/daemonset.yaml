@@ -1,0 +1,167 @@
+{{- if include "stackstate-k8s-agent.nodeCollector.enabled" . }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ .Release.Name }}-node-collector
+  namespace: {{ .Release.Namespace }}
+  labels:
+{{ include "stackstate-k8s-agent.labels" . | indent 4 }}
+{{ include "stackstate-k8s-agent.global.extraLabels" . | indent 4 }}
+    app.kubernetes.io/component: node-collector
+  annotations:
+{{ include "stackstate-k8s-agent.global.extraAnnotations" . | indent 4 }}
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: node-collector
+      app.kubernetes.io/instance: {{ .Release.Name }}
+      app.kubernetes.io/name: {{ include "stackstate-k8s-agent.name" . }}
+{{- with .Values.otel.nodeCollector.updateStrategy }}
+  updateStrategy:
+    {{- toYaml . | nindent 4 }}
+{{- end }}
+  template:
+    metadata:
+      annotations:
+        checksum/configmap: {{ include (print $.Template.BasePath "/otel/nodecollector/configmap.yaml") . | sha256sum }}
+        {{- include "stackstate-k8s-agent.checksum-configs" . | nindent 8 }}
+        {{- include "stackstate-k8s-agent.customCertificates.checksum" . | nindent 8 }}
+{{ include "stackstate-k8s-agent.global.extraAnnotations" . | indent 8 }}
+      {{- with .Values.otel.nodeCollector.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        app.kubernetes.io/component: node-collector
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/name: {{ include "stackstate-k8s-agent.name" . }}
+{{ include "stackstate-k8s-agent.global.extraLabels" . | indent 8 }}
+      {{- with .Values.otel.nodeCollector.podLabels }}
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      {{- include "stackstate-k8s-agent.image.pullSecrets" (dict "images" (list .Values.otel.nodeCollector.image .Values.all.image) "context" $) | nindent 6 }}
+      serviceAccountName: {{ .Release.Name }}-node-collector
+      hostNetwork: {{ .Values.otel.nodeCollector.useHostNetwork }}
+      dnsPolicy: {{ if .Values.otel.nodeCollector.useHostNetwork }}ClusterFirstWithHostNet{{ else }}ClusterFirst{{ end }}
+      {{- if .Values.otel.nodeCollector.priorityClassName }}
+      priorityClassName: {{ .Values.otel.nodeCollector.priorityClassName }}
+      {{- end }}
+      {{- with .Values.otel.nodeCollector.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.otel.nodeCollector.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.otel.nodeCollector.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: node-collector
+          image: "{{ include "stackstate-k8s-agent.imageRegistry" . }}/{{ .Values.otel.nodeCollector.image.repository }}:{{ .Values.otel.nodeCollector.image.tag }}"
+          imagePullPolicy: {{ .Values.otel.nodeCollector.image.pullPolicy }}
+          args:
+            - --config=/etc/otel/config.yaml
+            - --feature-gates=-receiver.hostmetricsreceiver.UseLinuxMemAvailable,metricsgeneration.MatchAttributes
+          env:
+          {{ include "stackstate-k8s-agent.apiKeyEnv" . | nindent 10 }}
+          - name: KUBE_NODE_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: spec.nodeName
+          - name: KUBE_NODE_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.hostIP
+          - name: K8S_CLUSTER_NAME
+            {{- include "stackstate-k8s-agent.clusterNameEnvValue" . | nindent 12 }}
+          {{- include "stackstate-k8s-agent.platformUrlEnv" . | nindent 10 }}
+          - name: PLATFORM_OTLP_ENDPOINT
+            value: {{ include "stackstate-k8s-agent.platform.otlp.endpoint" . | quote }}
+          - name: POD_IP
+            valueFrom:
+              fieldRef:
+                fieldPath: status.podIP
+          - name: POD_UID
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.uid
+          - name: HOST_DEV
+            value: /dev
+          - name: SKIP_SSL_VALIDATION
+            value: {{ or .Values.global.skipSslValidation .Values.otel.nodeCollector.skipSslValidation | quote }}
+          {{- with include "stackstate-k8s-agent.nodeCollector.memoryMiB" . }}
+          - name: GOMEMLIMIT
+            value: {{ printf "%dMiB" (div (mul (int .) 9) 10) | quote }}
+          {{- end }}
+          securityContext:
+            {{- include "stackstate-k8s-agent.container.restrictedSecurityContext" . | nindent 12 }}
+          ports:
+            - name: health
+              containerPort: {{ .Values.otel.nodeCollector.ports.health }}
+          {{- if .Values.otel.nodeCollector.livenessProbe.enabled }}
+          livenessProbe:
+            httpGet:
+              path: /
+              port: health
+            failureThreshold: {{ .Values.otel.nodeCollector.livenessProbe.failureThreshold }}
+            initialDelaySeconds: {{ .Values.otel.nodeCollector.livenessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.otel.nodeCollector.livenessProbe.periodSeconds }}
+            successThreshold: {{ .Values.otel.nodeCollector.livenessProbe.successThreshold }}
+            timeoutSeconds: {{ .Values.otel.nodeCollector.livenessProbe.timeoutSeconds }}
+          {{- end }}
+          {{- if .Values.otel.nodeCollector.readinessProbe.enabled }}
+          readinessProbe:
+            httpGet:
+              path: /
+              port: health
+            failureThreshold: {{ .Values.otel.nodeCollector.readinessProbe.failureThreshold }}
+            initialDelaySeconds: {{ .Values.otel.nodeCollector.readinessProbe.initialDelaySeconds }}
+            periodSeconds: {{ .Values.otel.nodeCollector.readinessProbe.periodSeconds }}
+            successThreshold: {{ .Values.otel.nodeCollector.readinessProbe.successThreshold }}
+            timeoutSeconds: {{ .Values.otel.nodeCollector.readinessProbe.timeoutSeconds }}
+          {{- end }}
+          resources:
+            {{- toYaml .Values.otel.nodeCollector.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/otel
+              readOnly: true
+            - name: hostfs
+              mountPath: {{ include "stackstate-k8s-agent.nodeCollector.hostRootPath" . }}
+              readOnly: true
+              mountPropagation: HostToContainer
+            {{- include "stackstate-k8s-agent.customCertificates.volumeMount" . | nindent 12 }}
+            {{- if include "stackstate-k8s-agent.nodeCollector.kubeletCA.supplied" . }}
+            - name: kubelet-ca
+              mountPath: /etc/kubelet-ca
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ .Release.Name }}-node-collector-config
+        - name: hostfs
+          hostPath:
+            path: /
+        {{- include "stackstate-k8s-agent.customCertificates.volume" . | nindent 8 }}
+        {{- with .Values.otel.nodeCollector.kubeletCA }}
+        {{- if .secretName }}
+        - name: kubelet-ca
+          secret:
+            secretName: {{ .secretName }}
+            items:
+              - key: {{ .key }}
+                path: ca.crt
+        {{- else if or .configMapName .pemData }}
+        - name: kubelet-ca
+          configMap:
+            name: {{ .configMapName | default (printf "%s-node-collector-config" $.Release.Name) }}
+            items:
+              - key: {{ if .configMapName }}{{ .key }}{{ else }}kubelet-ca.crt{{ end }}
+                path: ca.crt
+        {{- end }}
+        {{- end }}
+{{- end }}

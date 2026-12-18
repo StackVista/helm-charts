@@ -1,0 +1,10 @@
+global:
+  proxy:
+    url: http://proxy.example.com:3128
+  skipSslValidation: true
+  customCertificates:
+    enabled: true
+    pemData: |
+      -----BEGIN CERTIFICATE-----
+      MIIBkTCB+wIJAKHBfpegPjMCMA0GCSqGSIb3DQEBCwUAMBExDzANBgNVBAMMBnRl
+      -----END CERTIFICATE-----

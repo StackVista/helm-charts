@@ -1,4 +1,4 @@
-{{- if .Values.nodeAgent.enabled }}
+{{- if include "stackstate-k8s-agent.nodeAgent.coreAgent.enabled" . }}
 apiVersion: v1
 kind: Service
 metadata:

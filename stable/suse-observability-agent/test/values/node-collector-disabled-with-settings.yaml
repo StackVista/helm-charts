@@ -1,0 +1,18 @@
+otel:
+  nodeCollector:
+    enabled: false
+    skipKubeletTLSVerify: false
+    tolerations:
+      - operator: Exists
+    pprof:
+      enabled: false
+    debug:
+      enabled: true
+    kubeletCA:
+      configMapName: kubelet-ca
+      secretName: kubelet-ca
+    metrics:
+      kubelet:
+        enabled: false
+      network:
+        enabled: false

@@ -446,6 +446,56 @@ true
 {{- end }}
 {{- end -}}
 
+{{- define "stackstate-k8s-agent.nodeCollector.enabled" -}}
+{{- if and .Values.global.features.experimentalOtelNodeCollector (include "stackstate-k8s-agent.otel.enabled" .) .Values.otel.nodeCollector.enabled }}
+true
+{{- end }}
+{{- end -}}
+
+{{/*
+The node collector replaces the node agent's core agent container; the process agent keeps running.
+*/}}
+{{- define "stackstate-k8s-agent.nodeAgent.coreAgent.enabled" -}}
+{{- if and .Values.nodeAgent.enabled (not (include "stackstate-k8s-agent.nodeCollector.enabled" .)) }}
+true
+{{- end }}
+{{- end -}}
+
+{{- define "stackstate-k8s-agent.nodeAgent.daemonSet.enabled" -}}
+{{- if or (include "stackstate-k8s-agent.nodeAgent.coreAgent.enabled" .) (and .Values.nodeAgent.enabled .Values.nodeAgent.containers.processAgent.enabled) }}
+true
+{{- end }}
+{{- end -}}
+
+{{- define "stackstate-k8s-agent.nodeCollector.kubeletCA.supplied" -}}
+{{- with .Values.otel.nodeCollector.kubeletCA }}
+{{- $sources := 0 }}
+{{- range (list .configMapName .secretName .pemData) }}{{ if . }}{{ $sources = add1 $sources }}{{ end }}{{ end }}
+{{- if gt $sources 1 }}
+{{- fail "otel.nodeCollector.kubeletCA: set only one of configMapName, secretName and pemData." }}
+{{- end }}
+{{- if eq $sources 1 }}true{{ end }}
+{{- end }}
+{{- end -}}
+
+{{- define "stackstate-k8s-agent.nodeCollector.scc.enabled" -}}
+{{- if ternary .Values.nodeAgent.scc.enabled .Values.otel.nodeCollector.scc.enabled (kindIs "invalid" .Values.otel.nodeCollector.scc.enabled) }}
+true
+{{- end }}
+{{- end -}}
+
+{{- define "stackstate-k8s-agent.nodeCollector.hostRootPath" -}}
+/hostfs
+{{- end -}}
+
+{{- define "stackstate-k8s-agent.nodeCollector.kubeletCAFile" -}}
+{{- if include "stackstate-k8s-agent.nodeCollector.kubeletCA.supplied" . }}/etc/kubelet-ca/ca.crt{{ else }}/var/run/secrets/kubernetes.io/serviceaccount/ca.crt{{ end }}
+{{- end -}}
+
+{{- define "stackstate-k8s-agent.nodeCollector.memoryMiB" -}}
+{{- include "stackstate-k8s-agent.memoryMiB" (dict "quantity" (dig "limits" "memory" "" .Values.otel.nodeCollector.resources) "field" "otel.nodeCollector.resources.limits.memory" "purpose" "OTel node collector" "min" 3) -}}
+{{- end -}}
+
 {{- define "stackstate-k8s-agent.observabilityCrds.install" -}}
 {{- if and (include "stackstate-k8s-agent.otel.enabled" .) .Values.installCrds }}
 true

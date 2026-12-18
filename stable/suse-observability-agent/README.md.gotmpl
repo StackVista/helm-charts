@@ -21,6 +21,15 @@ or `otel.telemetryGateway`. Set it to `IfHealthyBudget` to retain recovery
 protection, or `null` to omit the field. Existing PDB creation conditions,
 budgets and selectors are preserved.
 
+## Node collector
+
+The experimental native node collector is enabled with `otel.enabled=true` and
+`global.features.experimentalOtelNodeCollector=true`. It replaces the node
+agent's core agent container, so the node agent and the native pipeline never
+both store metrics; the process agent keeps running. It runs as the image's
+non-root user, mounts the host root read-only, and sends to the same OTLP
+endpoint as the other OTel components.
+
 ## Required Values
 
 Provide the following values directly, or use existing Secrets as described below:
