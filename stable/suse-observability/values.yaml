@@ -346,6 +346,9 @@ backup:
       # backup.configuration.yaml.maxSizeLimit -- Max size of the settings backup or installed via a stackpack
       # @section -- Public
       maxSizeLimit: "100Mi"
+    # backup.configuration.timeoutSeconds -- Maximum time, in seconds, for creating or restoring the settings backup. Increase it when installations with many settings fail with "Creating the settings backup timed out".
+    # @section -- Public
+    timeoutSeconds: 300
     # backup.configuration.maxLocalFiles -- The maximum number of configuration backups stored on the settings PVC (see backup.storage.settingsPvc.size). Each backup consists of a settings file and a StackPacks archive; StackPacks archives without a matching settings file are removed.
     # @section -- Public
     maxLocalFiles: 10
