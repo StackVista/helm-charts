@@ -6,6 +6,7 @@ toolchain go1.24.1
 
 require (
 	github.com/caspr-io/yamlpath v0.0.1
+	github.com/expr-lang/expr v1.17.8
 	github.com/gruntwork-io/terratest v0.50.0
 	github.com/imdario/mergo v0.3.16
 	github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring v0.76.2

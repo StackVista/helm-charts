@@ -9,9 +9,9 @@ global:
   # global.imageRegistry -- The image registry to use.
   imageRegistry: "quay.io"
   extraEnv:
-    # global.extraEnv.open -- Extra open environment variables to inject into pods.
+    # global.extraEnv.open -- Extra open environment variables to inject into pods. The node collector's Pod-annotation checks can send them to an annotated endpoint through `%%env_<NAME>%%`.
     open: {}
-    # global.extraEnv.secret -- Extra secret environment variables to inject into pods via a `Secret` object.
+    # global.extraEnv.secret -- Extra secret environment variables to inject into pods via a `Secret` object. The node collector's Pod-annotation checks can send them to an annotated endpoint through `%%env_<NAME>%%`.
     secret: {}
   # global.imagePullSecrets -- Secrets / credentials needed for container image registry.
   imagePullSecrets: []
@@ -1001,6 +1001,10 @@ otel:
       uptime:
         # otel.nodeCollector.metrics.uptime.enabled -- Send the uptime check's metric, the host uptime. Disabling the group turns off the hostmetrics system scraper.
         enabled: true
+
+    annotationChecks:
+      # otel.nodeCollector.annotationChecks.enabled -- Run the OpenMetrics checks that Pods declare with `ad.stackstate.com/<container>.check_names`, `.init_configs` and `.instances` (or `.checks`) annotations, as the node agent did. Only `openmetrics` instances with a `prometheus_url` are run. `%%host%%` and `%%env_<NAME>%%` are substituted, and `extra_headers` are sent. `%%env_<NAME>%%` takes `global.extraEnv` values; a `global.extraEnv.secret` value works as a whole header value or as the credential of an `Authorization` header. Headers Prometheus reserves, such as `Host` and `User-Agent`, are not sent. Any Pod with these annotations can have those values sent to an endpoint it names.
+      enabled: true
 
     # otel.nodeCollector.useHostNetwork -- Run the collector in the host network namespace, as the node agent does by default. Pod-annotation checks then scrape from the node IP, which NetworkPolicies written for the node agent allow, and the kubelet is reached even where the Pod network cannot reach node port 10250.
     useHostNetwork: true

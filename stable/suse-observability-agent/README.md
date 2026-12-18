@@ -2,7 +2,7 @@
 
 Helm chart for the SUSE observability Agent.
 
-Current chart version is `1.9.18`
+Current chart version is `1.9.19`
 
 **Homepage:** <https://github.com/StackVista/suse-observability-agent>
 
@@ -530,8 +530,8 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | global.customCertificates.enabled | bool | `false` | Enable custom certificate injection |
 | global.customCertificates.pemData | string | `""` | PEM-encoded certificate data (exclusive with configMapName), will be stored as tls.pem |
 | global.extraAnnotations | object | `{}` | Extra annotations added ta all resources created by the helm chart |
-| global.extraEnv.open | object | `{}` | Extra open environment variables to inject into pods. |
-| global.extraEnv.secret | object | `{}` | Extra secret environment variables to inject into pods via a `Secret` object. |
+| global.extraEnv.open | object | `{}` | Extra open environment variables to inject into pods. The node collector's Pod-annotation checks can send them to an annotated endpoint through `%%env_<NAME>%%`. |
+| global.extraEnv.secret | object | `{}` | Extra secret environment variables to inject into pods via a `Secret` object. The node collector's Pod-annotation checks can send them to an annotated endpoint through `%%env_<NAME>%%`. |
 | global.extraLabels | object | `{}` | Extra labels added ta all resources created by the helm chart |
 | global.features.experimentalOtelKubernetesClusterAgent | bool | `false` | Move the cluster agent's Kubernetes work to the OTel cluster collector, which sends it in the cluster agent's format through the Receiver intake. Disables the cluster agent's topology, events and kube-state-metrics checks. Requires otel.enabled, otel.k8sResourceCollector.enabled with leader election, and a stackstate.url ending in /stsAgent. Topology: always sends legacy topology without consulting /features. Adds cluster-wide watches for the collected kinds and disables the object payload budget. Sanitizes ConfigMaps and Secrets on ingestion: Secret data is replaced by its hash, and ConfigMap data is truncated as by the cluster agent, per clusterAgent.config.configMap.maxDataSize. Adds 512Mi to the cluster collector's memory limit. Events: watches Events and Pods (for OOM events) from the moment the collector leads; events while no collector leads are not sent. Uses clusterAgent.config.events.categories and otel.k8sResourceCollector.kubernetesTopology.clusterType. After turning it off, the platform accepts the cluster agent's topology again once the agent is its only recent producer, which can take several collection intervals. Kube-state-metrics: when clusterAgent.collection.kubeStateMetrics.enabled is true, the collector's stsksm receiver sends the kubernetes_state metrics over OTLP to the platform while it leads, for the same collectors and with OTel attributes alongside the existing labels, and adds another 512Mi to the cluster collector's memory limit. |
 | global.features.experimentalOtelLogsAgent | bool | `false` | Allow the experimental OTel pod-log collector; it runs when otelLogsAgent.enabled is true, independently of logsAgent.enabled. |
@@ -715,6 +715,7 @@ Repeat the `Role`+`RoleBinding` per namespace listed in `secretNamespaces`. The 
 | otel.k8sResourceCollector.strategy | object | `{"rollingUpdate":{"maxSurge":1,"maxUnavailable":0},"type":"RollingUpdate"}` | The strategy for the Deployment object. |
 | otel.k8sResourceCollector.tolerations | list | `[]` | Toleration labels for pod assignment. |
 | otel.nodeCollector.affinity | object | `{}` | Affinity settings for pod assignment. |
+| otel.nodeCollector.annotationChecks.enabled | bool | `true` | Run the OpenMetrics checks that Pods declare with `ad.stackstate.com/<container>.check_names`, `.init_configs` and `.instances` (or `.checks`) annotations, as the node agent did. Only `openmetrics` instances with a `prometheus_url` are run. `%%host%%` and `%%env_<NAME>%%` are substituted, and `extra_headers` are sent. `%%env_<NAME>%%` takes `global.extraEnv` values; a `global.extraEnv.secret` value works as a whole header value or as the credential of an `Authorization` header. Headers Prometheus reserves, such as `Host` and `User-Agent`, are not sent. Any Pod with these annotations can have those values sent to an endpoint it names. |
 | otel.nodeCollector.collectionInterval | string | `"30s"` | Interval of the kubelet, cAdvisor and host collection. |
 | otel.nodeCollector.debug.enabled | bool | `false` | Enable the debug exporter. Leave disabled in production. |
 | otel.nodeCollector.debug.verbosity | string | `"basic"` | Debug exporter verbosity: basic, normal, or detailed. |

@@ -144,6 +144,7 @@
     "system.uptime"
   )
 }}
+{{- $annotationChecks := .Values.otel.nodeCollector.annotationChecks.enabled }}
 {{- $groups := .Values.otel.nodeCollector.metrics | default dict }}
 {{- range $group, $_ := $groups }}
 {{- if not (hasKey $tier2Metrics $group) }}
@@ -239,6 +240,18 @@ data:
       filenr:
         root_path: {{ include "stackstate-k8s-agent.nodeCollector.hostRootPath" . }}
         collection_interval: {{ .Values.otel.nodeCollector.collectionInterval }}
+{{- if $annotationChecks }}
+
+      # Agent V2's Pod-annotation openmetrics checks: one receiver per annotated container, one scrape job per instance.
+      receiver_creator/ad:
+        watch_observers: [k8s_observer]
+        receivers:
+          prometheus/ad:
+            rule: {{ include "stackstate-k8s-agent.nodeCollector.annotationRule" . | quote }}
+            config:
+              config:
+                scrape_configs: {{ include "stackstate-k8s-agent.nodeCollector.annotationScrapeConfigs" . | quote }}
+{{- end }}
 
       prometheus/cadvisor:
         config:
@@ -1026,6 +1039,64 @@ data:
               - set(attributes["service.name"], "suse-observability-agent-node-collector")
               - set(attributes["service.instance.id"], attributes["k8s.pod.uid"]) where attributes["service.instance.id"] == nil and attributes["k8s.pod.uid"] != nil
               - delete_key(attributes, "k8s.pod.ip")
+{{- if $annotationChecks }}
+      filter/ad-internal:
+        error_mode: ignore
+        metrics:
+          metric:
+            - 'metric.name == "up" or IsMatch(metric.name, "^scrape_(duration_seconds|samples_scraped|samples_post_metric_relabeling|series_added)$")'
+      # The per-instance options travel as target labels.
+      groupbyattrs/ad:
+        keys: [sts_ad_namespace, sts_ad_renames, sts_ad_type_overrides]
+      # receiver_creator sets the image name with its tag, which stops k8sattributes from setting it.
+      transform/ad-pre:
+        error_mode: ignore
+        metric_statements:
+          - context: resource
+            statements:
+              - delete_key(attributes, "container.image.name")
+      # Agent V2's openmetrics check names: summaries and histograms split into _sum, _count, _quantile and _bucket series, _total stripped from counters, then the instance's renames and namespace.
+      transform/ad-shape:
+        error_mode: ignore
+        metric_statements:
+          - context: metric
+            statements:
+              - convert_summary_quantile_val_to_gauge("quantile", "_quantile") where metric.type == METRIC_DATA_TYPE_SUMMARY
+              - extract_sum_metric(false, "_sum") where metric.type == METRIC_DATA_TYPE_HISTOGRAM
+              - extract_count_metric(false, "_count") where metric.type == METRIC_DATA_TYPE_HISTOGRAM
+          - context: datapoint
+            statements:
+              - convert_summary_sum_val_to_sum("cumulative", false, "_sum") where metric.type == METRIC_DATA_TYPE_SUMMARY
+              - convert_summary_count_val_to_sum("cumulative", false, "_count") where metric.type == METRIC_DATA_TYPE_SUMMARY
+          - context: metric
+            statements:
+              # Buckets arrive as <name>:bucket gauges so le keeps its exposed formatting.
+              - replace_pattern(metric.name, ":bucket$", "_bucket")
+              - replace_pattern(metric.name, "_total$", "") where metric.type == METRIC_DATA_TYPE_SUM and metric.is_monotonic == true
+              # Indexing a missing key fails the statement, so check the key first.
+              - replace_pattern(metric.name, "_total$", "") where metric.type == METRIC_DATA_TYPE_GAUGE and ContainsValue(Keys(ParseJSON(resource.attributes["sts_ad_type_overrides"])), metric.name) and ParseJSON(resource.attributes["sts_ad_type_overrides"])[metric.name] == "counter"
+              - set(metric.name, ParseJSON(resource.attributes["sts_ad_renames"])[metric.name]) where ContainsValue(Keys(ParseJSON(resource.attributes["sts_ad_renames"])), metric.name)
+              - set(metric.name, Concat([resource.attributes["sts_ad_namespace"], metric.name], ".")) where resource.attributes["sts_ad_namespace"] != nil and resource.attributes["sts_ad_namespace"] != ""
+          - context: datapoint
+            statements:
+              # Agent V2 formats quantiles as Python's float() does.
+              - set(attributes["quantile"], Format("%v", [attributes["quantile"]])) where IsMatch(metric.name, "_quantile$") and attributes["quantile"] != nil
+              - set(attributes["quantile"], Concat([attributes["quantile"], ".0"], "")) where IsMatch(metric.name, "_quantile$") and IsMatch(attributes["quantile"], "^-?[0-9]+$")
+      filter/ad-originals:
+        error_mode: ignore
+        metrics:
+          metric:
+            - 'metric.type == METRIC_DATA_TYPE_SUMMARY or metric.type == METRIC_DATA_TYPE_HISTOGRAM'
+      # Check series are tagged at Orchestrator cardinality; the observer only reports running Pods.
+      transform/ad-labels:
+        error_mode: ignore
+        metric_statements:
+          - context: resource
+            statements:
+              - delete_key(attributes, "container_id")
+              - delete_key(attributes, "display_container_name")
+              - set(attributes["pod_phase"], "running")
+{{- end }}
       batch: {}
 
 {{- $grpc := eq (include "stackstate-k8s-agent.platform.otlp.useGrpc" .) "true" }}
@@ -1065,6 +1136,12 @@ data:
       bearertokenauth:
         scheme: SUSEObservability
         token: ${env:STS_API_KEY}
+{{- if $annotationChecks }}
+      k8s_observer:
+        auth_type: serviceAccount
+        node: ${env:KUBE_NODE_NAME}
+        observe_pods: true
+{{- end }}
 
     service:
       telemetry:
@@ -1077,7 +1154,7 @@ data:
                   prometheus:
                     host: 127.0.0.1
                     port: {{ .Values.otel.nodeCollector.ports.metrics }}
-      extensions: [health_check, {{ if .Values.otel.nodeCollector.pprof.enabled }}pprof, {{ end }}bearertokenauth]
+      extensions: [health_check, {{ if .Values.otel.nodeCollector.pprof.enabled }}pprof, {{ end }}bearertokenauth{{ if $annotationChecks }}, k8s_observer{{ end }}]
       pipelines:
         metrics/native:
           receivers: [kubeletstats, prometheus/cadvisor, {{ if $enabled.kubelet }}prometheus/kubelet, prometheus/probes, prometheus/slis, kubeletsummary, {{ end }}hostmetrics, filenr]
@@ -1091,6 +1168,12 @@ data:
           receivers: [prometheus/self]
           processors: [memory_limiter, k8sattributes, transform/self-metrics, batch]
           exporters: [{{ $exporterName }}{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
+{{- if $annotationChecks }}
+        metrics/annotation-checks:
+          receivers: [receiver_creator/ad]
+          processors: [memory_limiter, filter/ad-internal, groupbyattrs/ad, transform/ad-pre, k8simageid, k8sattributes, transform/node-identity, transform/ad-shape, filter/ad-originals, transform/agent-v2-labels, transform/ad-labels, batch]
+          exporters: [{{ $exporterName }}{{ if .Values.otel.nodeCollector.debug.enabled }}, debug{{ end }}]
+{{- end }}
 {{- with .Values.otel.nodeCollector.kubeletCA.pemData }}
   kubelet-ca.crt: |
 {{ . | indent 4 }}
