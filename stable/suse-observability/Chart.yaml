@@ -1,6 +1,6 @@
 apiVersion: v2
 appVersion: 7.0.0-snapshot.20261218084509-master-40bcc55
-version: 2.13.2-pre.111
+version: 2.13.2-pre.112
 description: Helm chart for SUSE Observability
 keywords:
   - kubernetes
