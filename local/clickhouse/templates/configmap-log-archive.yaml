@@ -1,0 +1,11 @@
+{{- with include "clickhouse.logArchive.collection" . }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "common.names.fullname" $ }}-log-archive
+  namespace: {{ include "common.names.namespace" $ | quote }}
+  labels: {{- include "common.labels.standard" $ | nindent 4 }}
+data:
+  log-archive.xml: |
+    {{- . | nindent 4 }}
+{{- end }}

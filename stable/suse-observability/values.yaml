@@ -28,12 +28,31 @@ global:
   # global.commonLabels -- Labels that will be added to all Deployments, StatefulSets, CronJobs, Jobs and their pods
   # @section -- Public
   commonLabels: {}
+  logArchive:
+    # global.logArchive.enabled -- Write a best-effort copy of OTel logs to S3 when both experimental OTel logs and log archive features are enabled.
+    # @section -- Public
+    enabled: false
+    # global.logArchive.bucket -- Existing archive bucket. Grant the Collector identity write access and the ClickHouse identity ListBucket on the archive prefix and GetObject on its files. The chart does not create IAM policies.
+    # @section -- Public
+    bucket: ""
+    # global.logArchive.region -- Object-storage region.
+    # @section -- Public
+    region: eu-central-1
+    # global.logArchive.endpoint -- Optional S3-compatible HTTP(S) endpoint. Custom endpoints use path-style addressing. Archive queries require a root endpoint.
+    # @section -- Public
+    endpoint: ""
+    # global.logArchive.prefix -- Archive root inside the bucket. Use a distinct prefix per installation when sharing a bucket.
+    # @section -- Public
+    prefix: logs
   features:
     # global.features.experimentalOtelLogs -- Enable OpenTelemetry-based log ingestion to signal to all components that they should support it
     # alongside legacy Elasticsearch-based log ingestion, preserving backwards compatibility between the two while OTel-based logs are
     # rolled out. This is a preproduction feature, usage may change in upcoming releases.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     experimentalOtelLogs: false
+    # global.features.experimentalOtelLogArchive -- Allow experimental OTel log archive writes and ClickHouse archive reads when global.logArchive.enabled is true.
+    # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+    experimentalOtelLogArchive: false
     # global.features.experimentalOtelClusterTopology -- Tell agents that the platform maps OTel cluster topology. Agents with the OTel Kubernetes topology exporter then stop sending legacy topology; older agents are unaffected. This is a preproduction feature: enable only once the Kubernetes StackPack has feature parity with Kubernetes-V2.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     experimentalOtelClusterTopology: false
@@ -535,7 +554,7 @@ stackstate:
         # When changing this value make sure to also update hbase.stackgraph.version to the matching StackGraph version
         # stackstate.components.all.image.tag -- The default tag used for all stateless components of StackState; individual service `tag`s can be overridden (see below).
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "7.0.0-snapshot.20261216082050-master-0dcd486"
+        tag: "7.0.0-snapshot.20261217144135-master-e90480d"
       # stackstate.components.all.podAnnotations -- Extra annotations
       # @section -- Public
       podAnnotations: {}
@@ -1202,7 +1221,7 @@ stackstate:
         repository: stackstate/suse-observability-mcp
         # stackstate.components.mcp.image.tag -- Tag used for the `mcp` component Docker image; this will override `stackstate.components.all.image.tag` on a per-service basis.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "20261216052639-bb097f33"
+        tag: "20261217032418-3b5e230d"
       # stackstate.components.mcp.replicaCount -- Number of `mcp` replicas.
       # @section -- Public
       replicaCount: 1
@@ -1256,7 +1275,7 @@ stackstate:
         repository: stackstate/suse-observability-borg
         # stackstate.components.aiAssistant.image.tag -- Tag used for the `ai-assistant` component Docker image; this will override `stackstate.components.all.image.tag` on a per-service basis.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "20261216034012-71abeb67"
+        tag: "20261217052558-424ef613"
       serviceAccount:
         # stackstate.components.aiAssistant.serviceAccount.annotations -- Annotations for the ai-assistant `ServiceAccount`. Useful for e.g. AWS IAM Role binding via IRSA: `eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/my-ai-assistant-role`.
         # @section -- Public
@@ -1655,7 +1674,7 @@ stackstate:
           repository: stackstate/container-tools
           # stackstate.components.router.mode.image.tag -- Container image tag for router mode containers.
           # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-          tag: "1.8.6-so78"
+          tag: "1.8.6-so80"
           # stackstate.components.router.mode.image.pullPolicy -- Image pull policy for router mode containers.
           # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
           pullPolicy:
@@ -2053,7 +2072,7 @@ stackstate:
         repository: stackstate/clickhouse
         # stackstate.components.clickhouseCleanup.image.tag -- Container image tag for 'clickhouseCleanup' containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "26.8.59.11-so1"
+        tag: "26.8.60.11-so1"
         # stackstate.components.clickhouseCleanup.image.pullPolicy -- Image pull policy `clickhouseCleanup` containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -2166,7 +2185,7 @@ stackstate:
         repository: stackstate/nginx-prometheus-exporter
         # stackstate.components.nginxPrometheusExporter.image.tag -- Container image tag for nginx-prometheus-exporter containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.5.3-so22"
+        tag: "1.5.3-so23"
         # stackstate.components.nginxPrometheusExporter.image.pullPolicy -- Image pull policy for nginx-prometheus-exporter containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -2180,7 +2199,7 @@ stackstate:
         repository: stackstate/container-tools
         # stackstate.components.containerTools.image.tag -- Container image tag for container-tools containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.8.6-so78"
+        tag: "1.8.6-so80"
         # stackstate.components.containerTools.image.pullPolicy -- Image pull policy for container-tools containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -2205,7 +2224,7 @@ stackstate:
         repository: stackstate/vmagent
         # stackstate.components.vmagent.image.tag -- Tag of the `vmagent` Docker image. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.155.0-so14"
+        tag: "1.155.0-so15"
       # stackstate.components.vmagent.poddisruptionbudget -- PodDisruptionBudget settings for `vmagent` pods.
       # @section -- Public
       poddisruptionbudget:
@@ -2296,7 +2315,7 @@ stackstate:
         repository: stackstate/workload-observer
         # stackstate.components.workloadObserver.image.tag -- Tag used for the `workloadObserver` component Docker image..
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "519ab7cb-1168-release"
+        tag: "6e64839e-1174-release"
       # stackstate.components.workloadObserver.podAnnotations -- Extra annotations
       # @section -- Public
       podAnnotations: {}
@@ -2551,7 +2570,7 @@ stackstate:
         # Repository of the `stackpacks` Docker image.
         repository: stackstate/stackpacks
         # Version used for the `stackpacks` Docker image, the tag is build from the version and the stackstate edition + deployment mode
-        version: "20261124123551-master-1ec18d5"
+        version: "20261216150510-master-a19eecb"
         # Use the stackpacks from another deployment mode than StackState is running in
         deploymentModeOverride: ""
         # name for the init container
@@ -2563,7 +2582,7 @@ stackstate:
         # Repository of the `stackpacks` Docker image.
         repository: stackstate/core-stackpacks
         # Tag used for the `stackpacks` Docker image
-        tag: "20261120143952-main-9033cdd"
+        tag: "20261216151554-main-891ca3b"
         # name for the init container
       - name: suse
         # `registry` used for the `stackpacks` Docker image; this will override `global.imageRegistry` on a per-service basis.
@@ -2573,7 +2592,7 @@ stackstate:
         # Repository of the `stackpacks` Docker image.
         repository: stackstate/suse-stackpacks
         # Tag used for the `stackpacks` Docker image
-        tag: "platform-20261130090721-main-8856bdc"
+        tag: "platform-20261217051253-main-f8effbe"
         # Editions that include the stackpacks
         editions: ["Prime"]
     # stackstate.stackpacks.extraImages -- Additional stackpack Docker images to mount after the built-in stackpack images.
@@ -2632,7 +2651,7 @@ elasticsearch:
     image:
       # elasticsearch.prometheus-elasticsearch-exporter.image.tag -- Elasticsearch Prometheus exporter image tag. Updated by updatecli.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "1.11.0-so17"
+      tag: "1.11.0-so18"
     # elasticsearch.prometheus-elasticsearch-exporter.resources -- Resource allocation for the Elasticsearch Prometheus exporter.
     # @section -- Public
     resources: {}
@@ -2779,7 +2798,7 @@ hbase:
     podLabels: {}
     # hbase.stackgraph.version -- StackGraph version used in the StackGraph and HBase image tags. Updated by updatecli.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    version: "8.4.1"
+    version: "8.4.4"
     persistence:
       # hbase.stackgraph.persistence.size -- Size of the StackGraph volume (non-HA profiles). When unset, the sizing profile sets it.
       # @section -- Public
@@ -2847,7 +2866,7 @@ kafkaup-operator:
     repository: stackstate/kafkaup-operator
     # kafkaup-operator.image.tag -- Tag of the image for the KafkaUp operator
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "0.0.18"
+    tag: "0.0.20"
     # kafkaup-operator.image.pullPolicy -- Pull policy for the image:pod for the KafkaUp operator
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     pullPolicy: ""
@@ -3165,7 +3184,7 @@ anomaly-detection:
   image:
     # anomaly-detection.image.tag -- the chart image tag, e.g. 4.1.3-latest
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "5.2.0-snapshot.247.rebuild.101"
+    tag: "5.2.0-snapshot.255"
     # anomaly-detection.image.registry -- Base container image registry for all containers, except for the wait container
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     registry: quay.io
@@ -3203,7 +3222,7 @@ victoria-metrics-0:
     image:
       # victoria-metrics-0.server.image.tag -- Victoria Metrics server image tag. Updated by updatecli.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "1.155.0-so13"
+      tag: "1.155.0-so14"
     # victoria-metrics-0.server.fullnameOverride -- Full name override
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     fullnameOverride: suse-observability-victoria-metrics-0
@@ -3240,7 +3259,7 @@ victoria-metrics-0:
       image:
         # victoria-metrics-0.backup.setupCron.image.tag -- Container-tools image for cron setup. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.8.6-so78"
+        tag: "1.8.6-so80"
       # victoria-metrics-0.backup.setupCron.resources -- Resources of the container that sets up the backup cron schedule.
       # @section -- Public
       resources:
@@ -3254,7 +3273,7 @@ victoria-metrics-0:
       image:
         # victoria-metrics-0.backup.vmbackup.image.tag -- VM backup image tag. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.155.0-so28"
+        tag: "1.155.0-so30"
       # victoria-metrics-0.backup.vmbackup.resources -- Resources of the Victoria Metrics backup container.
       # @section -- Public
       resources:
@@ -3300,7 +3319,7 @@ victoria-metrics-1:
     image:
       # victoria-metrics-1.server.image.tag -- Victoria Metrics server image tag. Updated by updatecli.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "1.155.0-so13"
+      tag: "1.155.0-so14"
     # victoria-metrics-1.server.fullnameOverride -- Full name override
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     fullnameOverride: suse-observability-victoria-metrics-1
@@ -3337,7 +3356,7 @@ victoria-metrics-1:
       image:
         # victoria-metrics-1.backup.setupCron.image.tag -- Container-tools image for cron setup. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.8.6-so78"
+        tag: "1.8.6-so80"
       # victoria-metrics-1.backup.setupCron.resources -- Resources of the container that sets up the backup cron schedule.
       # @section -- Public
       resources:
@@ -3351,7 +3370,7 @@ victoria-metrics-1:
       image:
         # victoria-metrics-1.backup.vmbackup.image.tag -- VM backup image tag. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.155.0-so28"
+        tag: "1.155.0-so30"
       # victoria-metrics-1.backup.vmbackup.resources -- Resources of the Victoria Metrics backup container.
       # @section -- Public
       resources:
@@ -3391,7 +3410,7 @@ victoria-metrics:
       repository: stackstate/vmrestore
       # victoria-metrics.restore.image.tag -- Container image tag for 'vmrestore' containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "1.155.0-so14"
+      tag: "1.155.0-so15"
       # victoria-metrics.restore.image.pullPolicy -- Image pull policy for `vmrestore` containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
       pullPolicy: IfNotPresent
@@ -3412,6 +3431,26 @@ victoria-metrics:
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
       runAsUser: 65534
 clickhouse:
+  serviceAccount:
+    # clickhouse.serviceAccount.name -- Name of the ClickHouse service account.
+    # @section -- Public
+    name: ""
+    # clickhouse.serviceAccount.create -- Create the ClickHouse service account. Set to false to use an existing account.
+    # @section -- Public
+    create: true
+    # clickhouse.serviceAccount.annotations -- Service-account annotations.
+    # @section -- Public
+    annotations: {}
+  logArchiveReader:
+    # clickhouse.logArchiveReader.useEnvironmentCredentials -- Allow backend ClickHouse queries to use the pod identity for S3 when neither a reader Secret nor roleArn is configured.
+    # @section -- Public
+    useEnvironmentCredentials: false
+    # clickhouse.logArchiveReader.roleArn -- Optional separate IAM role for ClickHouse to assume when reading the archive. Used when fromExternalSecret is empty.
+    # @section -- Public
+    roleArn: ""
+    # clickhouse.logArchiveReader.fromExternalSecret -- Existing Secret with access_key_id and secret_access_key for archive reads. Takes precedence over roleArn and service-account credentials. Restart ClickHouse after rotating these keys.
+    # @section -- Public
+    fromExternalSecret: ""
   # clickhouse.podAnnotations -- Extra annotations on the ClickHouse pods. Merged with the chart's own annotations.
   # @section -- Public
   podAnnotations: {}
@@ -3433,7 +3472,7 @@ clickhouse:
     repository: stackstate/clickhouse
     # clickhouse.image.tag -- Container image tag for 'clickhouse' containers.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "26.8.59.11-so1"
+    tag: "26.8.60.11-so1"
   # clickhouse.replicaCount -- Number of ClickHouse replicas per shard to deploy. When using global.suseObservability.sizing.profile, this value is determined by the sizing profile (1 for most profiles, 3 for 4000-ha).
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
   replicaCount: null
@@ -3460,7 +3499,7 @@ clickhouse:
       repository: stackstate/clickhouse-backup
       # clickhouse.backup.image.tag -- Container image tag for 'clickhouse' backup containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "2.7.2-so58"
+      tag: "2.7.2-so59"
     # clickhouse.backup.bucketName -- Name of the storage bucket where ClickHouse backups are stored.
     # @section -- Public
     bucketName: "sts-clickhouse-backup"
@@ -3516,6 +3555,35 @@ clickhouse:
     # @section -- Public
     enabled: false
 opentelemetry-collector:
+  serviceAccount:
+    # opentelemetry-collector.serviceAccount.name -- Name of the Kubernetes service account used by the Collector pods.
+    # @section -- Public
+    name: ""
+    # opentelemetry-collector.serviceAccount.create -- Create the Collector service account. Set to false and supply a name to use an existing account with the default presets.
+    # @section -- Public
+    create: true
+    # opentelemetry-collector.serviceAccount.annotations -- Annotations for the chart-created service account, such as `eks.amazonaws.com/role-arn` for the archive writer role.
+    # @section -- Public
+    annotations: {}
+  logArchive:
+    # opentelemetry-collector.logArchive.fromExternalSecret -- Existing Secret with access_key_id and secret_access_key for archive writes. Leave empty to use the AWS SDK credential chain. Restart the Collector after rotating the keys.
+    # @section -- Public
+    fromExternalSecret: ""
+    # opentelemetry-collector.logArchive.batchTimeout -- How long the archive processor waits before flushing a partial batch.
+    # @section -- Public
+    batchTimeout: 2s
+    # opentelemetry-collector.logArchive.maxRecordsPerFile -- Maximum records in an archive file.
+    # @section -- Public
+    maxRecordsPerFile: 20000
+    # opentelemetry-collector.logArchive.maxBytesPerFile -- Maximum OTLP input bytes per archive export batch. The encoded Parquet file size can differ.
+    # @section -- Public
+    maxBytesPerFile: 16777216
+    # opentelemetry-collector.logArchive.maxConcurrentRequests -- Number of concurrent workers writing queued archive requests.
+    # @section -- Public
+    maxConcurrentRequests: 2
+    # opentelemetry-collector.logArchive.timeout -- Maximum duration of an archive export attempt.
+    # @section -- Public
+    timeout: 10s
   # opentelemetry-collector.podAnnotations -- Extra annotations on the OpenTelemetry collector pods. Merged with the chart's own annotations.
   # @section -- Public
   podAnnotations: {}
@@ -3538,7 +3606,7 @@ opentelemetry-collector:
     repository: stackstate/sts-opentelemetry-collector
     # opentelemetry-collector.image.tag -- Container image tag for 'opentelemetry-collector' containers.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "v0.0.84"
+    tag: "v0.0.85"
   # opentelemetry-collector.resources -- Resource allocation for the OpenTelemetry collector pods.
   # @section -- Public
   resources:
@@ -3587,7 +3655,7 @@ kubernetes-rbac-agent:
         repository: stackstate/kubernetes-rbac-agent
         # kubernetes-rbac-agent.containers.rbacAgent.image.tag -- The tag for the docker image
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "c7fc87a3-1191-release"
+        tag: "77194729-1199-release"
       resources:
         requests:
           # kubernetes-rbac-agent.containers.rbacAgent.resources.requests.memory -- Memory resource requests.

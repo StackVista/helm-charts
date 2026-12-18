@@ -20,12 +20,86 @@
       "description": "Values for the shared common chart dependency.",
       "type": "object"
     },
+    "logArchive": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "batchTimeout",
+        "maxRecordsPerFile",
+        "maxBytesPerFile",
+        "maxConcurrentRequests",
+        "timeout"
+      ],
+      "properties": {
+        "fromExternalSecret": {
+          "type": "string"
+        },
+        "maxRecordsPerFile": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "maxBytesPerFile": {
+          "type": "integer",
+          "minimum": 4096
+        },
+        "batchTimeout": {
+          "type": "string",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
+        },
+        "timeout": {
+          "type": "string",
+          "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|\u00b5s|ms|s|m|h))+$"
+        },
+        "maxConcurrentRequests": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
     "enabled": {
       "description": "Usually used when using Opentelemetry-collector as a subchart.",
       "type": "boolean"
     },
     "global": {
-      "type": "object"
+      "type": "object",
+      "properties": {
+        "logArchive": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "bucket",
+            "region",
+            "endpoint",
+            "prefix"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "bucket": {
+              "type": "string"
+            },
+            "region": {
+              "type": "string"
+            },
+            "endpoint": {
+              "type": "string",
+              "pattern": "^$|^https?://[^/?#@\\s]+(/[^?#\\s]*)?$"
+            },
+            "prefix": {
+              "type": "string",
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$"
+            }
+          }
+        },
+        "features": {
+          "type": "object",
+          "properties": {
+            "experimentalOtelLogArchive": { "type": "boolean" }
+          }
+        }
+      }
     },
     "nameOverride": {
       "description": "Override name of the chart used in Kubernetes object names.",
