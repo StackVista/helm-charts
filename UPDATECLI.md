@@ -75,21 +75,27 @@ and candidate link in the planner notebook. Only a deliberate correction should
 replace an open candidate, with fresh CI and review; late routine arrivals wait.
 Existing producer-triggered automation continues; do not race it with manual apply.
 
+For Docker image PRs targeting master, `open_updatecli_pr.sh` uses the approval
+App to enable GitHub auto-merge, then passes the PR number to the job that
+approves the signed head. GitHub waits for required chart CI and branch reviews.
+The merge preserves the signed commit and triggers normal internal chart
+publication and public Git mirror sync. To pause automatic merging across runs,
+set the repository Actions variable `UPDATECLI_IMAGE_AUTOMERGE_PAUSED` to
+`true` and disable auto-merge on any PR already queued.
+
 The planner has standing approval to run existing Updatecli adoption workflows and merge
 their verified normal-update PRs, including normal publication side effects. No
 additional human approval is needed for that adoption.
-Satisfy required branch reviews through the repository's existing reviewer path; never
-self-approve, fabricate approval or weaken protection. If that review is absent, request
-or wait for it. This is the existing merge prerequisite, not a new authorization
-question for Updatecli adoption. Review the complete diff,
-selected artifacts and required CI before merge; honor scoped holds and preserve
-candidates already under review. Updater/template repair-code merges retain their source approval boundary. Final
-platform and agent-chart releases remain with the existing release owner.
+For manual merges, review the complete diff, selected artifacts and CI. Obtain
+the required independent review and honor scoped holds. Never self-approve,
+fabricate approval or weaken protection. Updater and template repairs require
+normal source review. Final platform and agent-chart releases remain with the
+existing release owner.
 
 The image pipeline evaluates all tracked images; it has no CVE-only apply selector. The
 planner may include other verified, compatible normal-channel updates in the same CVE
-batch. Inspect every selected artifact before applying and review every resulting change
-before merge. Unverified, incompatible or off-channel changes remain preview-only until
+batch. Inspect every selected artifact before applying. Unverified, incompatible
+or off-channel changes remain preview-only until
 resolved. Do not copy selected pins by hand or describe the full pipeline as a targeted
 apply.
 

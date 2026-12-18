@@ -202,6 +202,9 @@ if [ -z "$commit_url" ]; then
   exit 0
 fi
 echo "Created commit: ${commit_url}"
+if [ "$OUTPUT_BRANCH" != "$TARGET_BRANCH" ] && [ -n "${GITHUB_OUTPUT:-}" ]; then
+  printf 'head_sha=%s\n' "${commit_url##*/}" >> "$GITHUB_OUTPUT"
+fi
 
 # Clean up the raw working branch on origin when it is no longer the output
 # branch. Non-fatal: if it fails (race with another run, perms, etc.) the next

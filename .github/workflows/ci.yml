@@ -435,6 +435,45 @@ jobs:
           name: resource-usage
           path: test/resource_usage.txt
 
+  required_chart_ci:
+    name: Required chart CI
+    if: always() && github.repository == 'StackVista/helm-charts-internal'
+    needs:
+      - detect_changes
+      - build_stable
+      - build_local
+      - validate_stable
+      - validate_stable_images
+      - validate_local
+      - check_chart_version
+      - test_stable
+      - collection_declaration_validation
+      - test_local
+      - resource_usage
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require successful checks for the selected charts
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            . as $jobs |
+            def passed($names; $selected):
+              all($names[]; $jobs[.].result == (if $selected then "success" else "skipped" end));
+            .detect_changes.outputs as $changes |
+            ($changes.stable | fromjson) as $stable |
+            ($changes.local | fromjson) as $local |
+            ($stable | index("suse-observability-agent") != null) as $agent |
+            passed(["detect_changes"]; true) and
+            passed(["build_stable", "validate_stable", "check_chart_version", "test_stable"]; $stable != []) and
+            passed(["build_local", "validate_local", "test_local"]; $local != []) and
+            passed(["validate_stable_images"]; $agent or ($stable | index("suse-observability") != null)) and
+            passed(["collection_declaration_validation"]; $agent) and
+            passed(["resource_usage"]; $changes.resource_usage_changed == "true")
+          ' <<< "$JOBS"
+
   # Pushes each built chart to the internal chartmuseum. Step-level DRY_RUN gating leaves
   # the auth + setup path exercised on every push, so cutover-day isn't the first time the
   # full path runs together. suse-observability has extras: tag-path rewrites the release
@@ -490,7 +529,7 @@ jobs:
 
       - name: Generate App token
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.HELM_CHARTS_INTERNAL_GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.HELM_CHARTS_INTERNAL_GH_APP_PRIVATE_KEY }}

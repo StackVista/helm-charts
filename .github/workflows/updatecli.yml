@@ -240,6 +240,9 @@ jobs:
     env:
       UPDATECLI_BRANCH: ${{ needs.apply.outputs.working_branch }}
       DIRECT_PUSH:      ${{ needs.apply.outputs.direct_push }}
+    outputs:
+      image_head: ${{ steps.publish.outputs.head_sha }}
+      auto_merge_pr: ${{ steps.image-pr.outputs.auto_merge_pr }}
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
         with:
@@ -256,11 +259,11 @@ jobs:
           GH_APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           GH_TOKEN:    ${{ steps.app-token.outputs.token }}
         run: ./scripts/ci/configure_git.sh
-      - name: Squash-push (direct) OR open PR
+      - name: Squash-push the update
+        id: publish
         env:
           GH_TOKEN:   ${{ steps.app-token.outputs.token }}
           COMMIT_MSG: ${{ needs.apply.outputs.commit_msg }}
-          PR_TITLE:   ${{ needs.apply.outputs.pr_title }}
         run: |
           if [ "$DIRECT_PUSH" = "true" ]; then
             ./scripts/ci/updatecli_squash_push.sh \
@@ -268,6 +271,65 @@ jobs:
           else
             ./scripts/ci/updatecli_squash_push.sh \
               "$UPDATECLI_BRANCH" "$TARGET_BRANCH" "$COMMIT_MSG" "$UPDATECLI_BRANCH"
-            ./scripts/ci/open_updatecli_pr.sh \
-              "$UPDATECLI_BRANCH" "$TARGET_BRANCH" "$PR_TITLE"
+          fi
+      - name: Create auto-merge App token
+        id: auto-merge-token
+        if: >-
+          github.ref == 'refs/heads/master' &&
+          env.TARGET_BRANCH == 'master' &&
+          steps.publish.outputs.head_sha != '' &&
+          vars.UPDATECLI_IMAGE_AUTOMERGE_PAUSED != 'true' &&
+          vars.RENOVATE_APPROVAL_GH_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RENOVATE_APPROVAL_GH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APPROVAL_GH_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open image upgrade PR and configure auto-merge
+        id: image-pr
+        if: ${{ !cancelled() && steps.publish.outputs.head_sha != '' }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          HEAD_SHA: ${{ steps.publish.outputs.head_sha }}
+          AUTOMERGE_TOKEN: ${{ steps.auto-merge-token.outcome == 'success' && steps.auto-merge-token.outputs.token || '' }}
+          AUTOMERGE_BOT: ${{ steps.auto-merge-token.outputs.app-slug }}[bot]
+          PR_TITLE: ${{ needs.apply.outputs.pr_title }}
+        run: ./scripts/ci/open_updatecli_pr.sh "$UPDATECLI_BRANCH" "$TARGET_BRANCH" "$PR_TITLE"
+
+  approve_image_upgrade:
+    needs: follow_up
+    if: needs.follow_up.outputs.auto_merge_pr != '' && vars.UPDATECLI_IMAGE_AUTOMERGE_PAUSED != 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      HEAD_SHA: ${{ needs.follow_up.outputs.image_head }}
+      PR_NUMBER: ${{ needs.follow_up.outputs.auto_merge_pr }}
+    steps:
+      - name: Create approval App token
+        id: approval-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.RENOVATE_APPROVAL_GH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RENOVATE_APPROVAL_GH_APP_PRIVATE_KEY }}
+          permission-pull-requests: write
+
+      - name: Approve the signed PR head
+        env:
+          GH_TOKEN: ${{ steps.approval-token.outputs.token }}
+          APPROVER: ${{ steps.approval-token.outputs.app-slug }}[bot]
+        run: |
+          pr=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER")
+          if ! jq -e '.state == "open" and .draft == false and .base.ref == "master" and
+              .head.sha == env.HEAD_SHA and .auto_merge.enabled_by.login == env.APPROVER' <<< "$pr" >/dev/null; then
+            echo "::notice::Approval requires an open image PR with auto-merge enabled by the approval App."
+            exit 0
+          fi
+          reviews=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews")
+          if ! jq -e '[.[][] | select(.user.login == env.APPROVER and .commit_id == env.HEAD_SHA)] |
+              last.state == "APPROVED"' <<< "$reviews" >/dev/null; then
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/reviews" \
+              -f event=APPROVE -f commit_id="$HEAD_SHA" --silent
           fi
