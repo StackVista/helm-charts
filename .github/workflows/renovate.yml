@@ -1,0 +1,23 @@
+name: Renovate
+
+on:
+  schedule:
+    - cron: "0 5 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Show proposed updates without creating PRs
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  renovate:
+    if: github.repository == 'StackVista/helm-charts-internal' && github.ref_name == github.event.repository.default_branch
+    uses: StackVista/renovate-config/.github/workflows/renovate.yml@c5f2a93e720bae9bc6ba01d7ea5f05a1720505a2 # v1.4.0
+    with:
+      dry_run: ${{ inputs.dry_run == true }}
+    secrets:
+      RENOVATE_GH_APP_PRIVATE_KEY: ${{ secrets.RENOVATE_GH_APP_PRIVATE_KEY }}

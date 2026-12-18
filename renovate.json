@@ -1,0 +1,10 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>StackVista/renovate-config#v1.4.0",
+    "helpers:pinGitHubActionDigests",
+    ":enablePreCommit"
+  ],
+  "enabledManagers": ["github-actions", "pre-commit", "renovate-config"],
+  "ignorePaths": [".jsonnet-libs/**", "jsonnet-vendor/**"]
+}

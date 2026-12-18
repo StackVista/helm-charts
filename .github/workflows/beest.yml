@@ -18,6 +18,9 @@ on:
         type: boolean
         default: true
 
+permissions:
+  contents: read
+
 jobs:
   trigger:
     # Job-level `if:` can't reference `env.X` (env context unavailable at job scope), so
@@ -31,7 +34,9 @@ jobs:
         username: ${{ vars.REGISTRY_USER }}
         password: ${{ secrets.REGISTRY_PASSWORD }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Trigger beest pipeline
         continue-on-error: true   # matches GitLab `allow_failure: true` on beest_*_trigger
         env:
