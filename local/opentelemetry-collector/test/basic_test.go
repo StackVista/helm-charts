@@ -248,7 +248,7 @@ func TestOtelLogsClickHousePipeline(t *testing.T) {
 		assert.Contains(t, config.Service.Pipelines["logs"].Processors, "batch")
 		assert.Contains(t, config.Service.Pipelines["traces/clickhouse"].Processors, "batch")
 
-		// The traces exporter is untouched: no logs keys, no queue batching.
+		// The traces exporter receives no logs keys or queue batching.
 		assert.NotContains(t, config.Exporters["clickhousests"], "create_logs_table")
 		assert.NotContains(t, config.Exporters["clickhousests"], "sending_queue")
 	})
