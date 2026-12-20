@@ -2573,7 +2573,7 @@ stackstate:
         # Repository of the `stackpacks` Docker image.
         repository: stackstate/stackpacks
         # Version used for the `stackpacks` Docker image, the tag is build from the version and the stackstate edition + deployment mode
-        version: "20261216150510-master-a19eecb"
+        version: "20261220051816-master-2e6f805"
         # Use the stackpacks from another deployment mode than StackState is running in
         deploymentModeOverride: ""
         # name for the init container
