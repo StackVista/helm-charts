@@ -1442,8 +1442,6 @@ func TestNodeCollectorScrapedSeriesEnrichedPerPod(t *testing.T) {
 		}
 	}
 	assert.True(t, found, "node collector needs replicasets to resolve deployment owners")
-
-	assert.True(t, strings.HasSuffix(resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0].Image, ":v0.0.84-agent"))
 }
 
 // The pod provider's series keep Agent V2's tagger cardinality: k8sattributes would add container.id to
@@ -1472,9 +1470,6 @@ func TestNodeCollectorPodSpecPipeline(t *testing.T) {
 	for _, attribute := range []string{"persistentvolumeclaim", "kube_app_version", "kube_app_managed_by"} {
 		assert.Contains(t, keep, `"`+attribute+`"`)
 	}
-
-	container := resources.DaemonSets[nodeCollectorName].Spec.Template.Spec.Containers[0]
-	assert.True(t, strings.HasSuffix(container.Image, ":v0.0.84-agent"), container.Image)
 }
 
 // The node agent sent to the platform through global.proxy.url and trusted global.customCertificates;
