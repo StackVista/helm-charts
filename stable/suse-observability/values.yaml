@@ -1677,7 +1677,7 @@ stackstate:
           repository: stackstate/container-tools
           # stackstate.components.router.mode.image.tag -- Container image tag for router mode containers.
           # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-          tag: "1.8.6-so84"
+          tag: "1.8.6-so85"
           # stackstate.components.router.mode.image.pullPolicy -- Image pull policy for router mode containers.
           # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
           pullPolicy:
@@ -2075,7 +2075,7 @@ stackstate:
         repository: stackstate/clickhouse
         # stackstate.components.clickhouseCleanup.image.tag -- Container image tag for 'clickhouseCleanup' containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "26.8.61.11-so4"
+        tag: "26.8.64.6-so1"
         # stackstate.components.clickhouseCleanup.image.pullPolicy -- Image pull policy `clickhouseCleanup` containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -2202,7 +2202,7 @@ stackstate:
         repository: stackstate/container-tools
         # stackstate.components.containerTools.image.tag -- Container image tag for container-tools containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.8.6-so84"
+        tag: "1.8.6-so85"
         # stackstate.components.containerTools.image.pullPolicy -- Image pull policy for container-tools containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -3262,7 +3262,7 @@ victoria-metrics-0:
       image:
         # victoria-metrics-0.backup.setupCron.image.tag -- Container-tools image for cron setup. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.8.6-so84"
+        tag: "1.8.6-so85"
       # victoria-metrics-0.backup.setupCron.resources -- Resources of the container that sets up the backup cron schedule.
       # @section -- Public
       resources:
@@ -3276,7 +3276,7 @@ victoria-metrics-0:
       image:
         # victoria-metrics-0.backup.vmbackup.image.tag -- VM backup image tag. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.155.0-so34"
+        tag: "1.155.0-so35"
       # victoria-metrics-0.backup.vmbackup.resources -- Resources of the Victoria Metrics backup container.
       # @section -- Public
       resources:
@@ -3359,7 +3359,7 @@ victoria-metrics-1:
       image:
         # victoria-metrics-1.backup.setupCron.image.tag -- Container-tools image for cron setup. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.8.6-so84"
+        tag: "1.8.6-so85"
       # victoria-metrics-1.backup.setupCron.resources -- Resources of the container that sets up the backup cron schedule.
       # @section -- Public
       resources:
@@ -3373,7 +3373,7 @@ victoria-metrics-1:
       image:
         # victoria-metrics-1.backup.vmbackup.image.tag -- VM backup image tag. Updated by updatecli.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "1.155.0-so34"
+        tag: "1.155.0-so35"
       # victoria-metrics-1.backup.vmbackup.resources -- Resources of the Victoria Metrics backup container.
       # @section -- Public
       resources:
@@ -3475,7 +3475,7 @@ clickhouse:
     repository: stackstate/clickhouse
     # clickhouse.image.tag -- Container image tag for 'clickhouse' containers.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "26.8.61.11-so4"
+    tag: "26.8.64.6-so1"
   # clickhouse.replicaCount -- Number of ClickHouse replicas per shard to deploy. When using global.suseObservability.sizing.profile, this value is determined by the sizing profile (1 for most profiles, 3 for 4000-ha).
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
   replicaCount: null
@@ -3609,7 +3609,7 @@ opentelemetry-collector:
     repository: stackstate/sts-opentelemetry-collector
     # opentelemetry-collector.image.tag -- Container image tag for 'opentelemetry-collector' containers.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "v0.0.88"
+    tag: "v0.0.89"
   # opentelemetry-collector.resources -- Resource allocation for the OpenTelemetry collector pods.
   # @section -- Public
   resources:
