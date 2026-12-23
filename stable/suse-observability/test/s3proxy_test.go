@@ -376,8 +376,10 @@ func TestS3ProxyJettyMaxThreads(t *testing.T) {
 
 			configMap, ok := resources.ConfigMaps["suse-observability-s3proxy-config"]
 			require.True(t, ok, "S3Proxy ConfigMap should exist")
-			assert.Contains(t, configMap.Data["s3proxy-settings.properties"], tt.expected)
-			assert.Contains(t, configMap.Data["s3proxy-main.properties"], tt.expected)
+			for _, key := range []string{"s3proxy-settings.properties", "s3proxy-main.properties"} {
+				assert.Contains(t, configMap.Data[key], tt.expected)
+				assert.Contains(t, configMap.Data[key], "s3proxy.jetty.virtual-threads=false", "%s should keep requests on the bounded Jetty pool", key)
+			}
 		})
 	}
 }
