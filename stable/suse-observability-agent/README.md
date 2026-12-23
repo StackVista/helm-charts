@@ -2,7 +2,7 @@
 
 Helm chart for the SUSE observability Agent.
 
-Current chart version is `1.9.23`
+Current chart version is `1.9.24`
 
 **Homepage:** <https://github.com/StackVista/suse-observability-agent>
 
