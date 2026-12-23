@@ -146,6 +146,7 @@ func TestS3ProxyWithBackupEnabledS3(t *testing.T) {
 	configMap, ok := resources.ConfigMaps["suse-observability-s3proxy-config"]
 	require.True(t, ok, "S3Proxy ConfigMap should exist")
 	assert.Contains(t, configMap.Data["s3proxy-main.properties"], "jclouds.provider=aws-s3-sdk", "ConfigMap should have S3 provider")
+	assert.Contains(t, configMap.Data["s3proxy-main.properties"], "s3proxy.aws-s3.conditional-writes=native", "ConfigMap should use native conditional writes")
 
 	// Region should be set via environment variable on the deployment
 	expectedRegionEnv := corev1.EnvVar{Name: "AWS_REGION", Value: "eu-west-1"}

@@ -3027,7 +3027,7 @@ s3proxy:
     repository: stackstate/s3proxy
     # s3proxy.image.tag -- Image tag for S3Proxy
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "3.2.0-so46"
+    tag: "4.3.0-so1"
     # s3proxy.image.pullPolicy -- Image pull policy for S3Proxy
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
     pullPolicy: IfNotPresent
