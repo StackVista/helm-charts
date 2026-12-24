@@ -1,3 +1,4 @@
+{{- define "victoria-metrics.server.statefulset.manifest" -}}
 {{- if and .Values.server.enabled .Values.server.statefulSet.enabled (eq (include "victoria-metrics.isEnabled" .) "true") -}}
 {{- $commonContainer := fromYaml (include "common.container" .) -}}
 {{- $configuration := include "victoria-metrics.backup.connection" . | fromYaml -}}
@@ -361,3 +362,6 @@ spec:
       {{- end }}
 {{- end }}
 {{- end }}
+{{- end -}}
+
+{{- include "common.migrationController.statefulset" (include "victoria-metrics.server.statefulset.manifest" .) }}

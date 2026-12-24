@@ -127,6 +127,41 @@ global:
         # global.suseObservability.affinity.podAntiAffinity.topologyKey -- Topology key for pod anti-affinity. Determines the domain for spreading pods (e.g., kubernetes.io/hostname for node-level, topology.kubernetes.io/zone for zone-level).
         # @section -- Public
         topologyKey: "kubernetes.io/hostname"
+    migrationController:
+      # global.suseObservability.migrationController.offlineStorageClasses -- StorageClasses whose driver only expands detached volumes; their StatefulSets are stopped while resizing.
+      # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+      offlineStorageClasses: []
+      # global.suseObservability.migrationController.storageClassCheck -- Refuse to expand a PVC whose StorageClass does not allow volume expansion.
+      # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+      storageClassCheck: true
+      # global.suseObservability.migrationController.noProgressTimeoutSeconds -- Fail a resize when a PVC status does not change for this many seconds.
+      # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+      noProgressTimeoutSeconds: 600
+      # global.suseObservability.migrationController.fsResizeRestartAfterSeconds -- Restart a pod whose filesystem resize is still pending after this many seconds.
+      # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+      fsResizeRestartAfterSeconds: 120
+      image:
+        # global.suseObservability.migrationController.image.registry -- Registry of the migration controller image.
+        # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+        registry: quay.io
+        # global.suseObservability.migrationController.image.repository -- Repository of the migration controller image.
+        # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+        repository: stackstate/suse-observability-migration-controller
+        # global.suseObservability.migrationController.image.tag -- Tag of the migration controller image.
+        # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+        tag: "3a094126-65-release"
+        # global.suseObservability.migrationController.image.pullPolicy -- Pull policy of the migration controller image.
+        # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+        pullPolicy: IfNotPresent
+      # global.suseObservability.migrationController.resources -- Resource allocation for the migration controller pod.
+      # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
+      resources:
+        requests:
+          cpu: "20m"
+          memory: "64Mi"
+        limits:
+          cpu: "500m"
+          memory: "256Mi"
   s3proxy:
     credentials:
       # global.s3proxy.credentials.accessKey -- Access key for S3Proxy authentication (override for production usage with global.backup.enabled)

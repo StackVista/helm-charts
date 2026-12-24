@@ -176,6 +176,16 @@ sources:
       versionfilter:
         kind: regex/semver
         regex: "^[a-f0-9]{8}-([0-9]+)-release$"
+  migrationController:
+    name: "suse-observability-migration-controller"
+    kind: dockerimage
+    spec:
+      image: "quay.io/stackstate/suse-observability-migration-controller"
+      architecture: "linux/amd64"
+      tagfilter: "^[a-f0-9]{8}-[0-9]+-release$"
+      versionfilter:
+        kind: regex/semver
+        regex: "^[a-f0-9]{8}-([0-9]+)-release$"
   kafkaupOperator:
     name: "kafkaup-operator"
     kind: dockerimage
@@ -449,6 +459,14 @@ targets:
     spec:
       file: "stable/suse-observability-agent/values.yaml"
       key: "$.kubernetes-rbac-agent.containers.rbacAgent.image.tag"
+  migrationController:
+    name: "suse-observability-migration-controller"
+    kind: yaml
+    scmid: "default"
+    sourceid: migrationController
+    spec:
+      file: "stable/suse-observability/values.yaml"
+      key: "$.global.suseObservability.migrationController.image.tag"
   nginxPrometheusExporter:
     name: "nginx-prometheus-exporter"
     kind: yaml
@@ -705,6 +723,7 @@ targets:
       - "target#jmxExporter"
       - "target#kafka"
       - "target#kubernetesRbacAgent"
+      - "target#migrationController"
       - "target#nginxPrometheusExporter"
       - "target#suseObservabilityMcp"
       - "target#suseObservabilityBorg"

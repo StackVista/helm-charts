@@ -3,12 +3,13 @@ Copyright VMware, Inc.
 SPDX-License-Identifier: APACHE-2.0
 */}}
 
-{{- $replicaCount := include "common.sizing.clickhouse.effectiveReplicaCount" . -}}
-{{- $configuration := include "clickhouse.backup.connection" . | fromYaml -}}
-{{- $archiveConfig := include "clickhouse.logArchive.collection" . }}
-{{- $archiveSecret := and $archiveConfig .Values.logArchiveReader.fromExternalSecret }}
-{{- $shards := .Values.shards | int }}
-{{- range $i, $e := until $shards }}
+{{- define "clickhouse.statefulset.manifest" -}}
+{{- $ := .root -}}
+{{- $i := .shard -}}
+{{- $replicaCount := include "common.sizing.clickhouse.effectiveReplicaCount" $ -}}
+{{- $configuration := include "clickhouse.backup.connection" $ | fromYaml -}}
+{{- $archiveConfig := include "clickhouse.logArchive.collection" $ }}
+{{- $archiveSecret := and $archiveConfig $.Values.logArchiveReader.fromExternalSecret }}
 apiVersion: {{ include "common.capabilities.statefulset.apiVersion" $ }}
 kind: StatefulSet
 metadata:
@@ -547,5 +548,10 @@ spec:
         {{- end }}
         {{- include "common.storage.class" (dict "persistence" $.Values.persistence "global" $.Values.global) | nindent 8 }}
   {{- end }}
+{{- end -}}
+
+{{- $shards := .Values.shards | int }}
+{{- range $i, $e := until $shards }}
+{{ include "common.migrationController.statefulset" (include "clickhouse.statefulset.manifest" (dict "root" $ "shard" $i)) }}
 ---
 {{- end }}

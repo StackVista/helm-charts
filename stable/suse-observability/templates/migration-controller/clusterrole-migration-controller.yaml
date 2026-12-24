@@ -1,0 +1,14 @@
+{{- define "stackstate.migrationController.clusterrole" -}}
+metadata:
+  name: {{ include "stackstate.migrationController.clusterrole.fullname" . }}
+  labels:
+    app.kubernetes.io/component: migration-controller
+rules:
+  - apiGroups: ["storage.k8s.io"]
+    resources: ["storageclasses"]
+    verbs: ["get"]
+{{- end -}}
+
+{{- $commonClusterRole := fromYaml (include "common.clusterrole" .) -}}
+{{- $clusterRole := fromYaml (include "stackstate.migrationController.clusterrole" .) -}}
+{{- toYaml (merge $clusterRole $commonClusterRole) -}}

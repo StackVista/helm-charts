@@ -98,7 +98,7 @@ func TestHBaseHdfsVolumePermissionsIgnoresLegacyEnabledKey(t *testing.T) {
 func datanodeInitSecurityContextKeys(t *testing.T, output string) []string {
 	t.Helper()
 
-	for _, doc := range strings.Split(output, "\n---\n") {
+	for _, doc := range strings.Split(helmtestutil.UnwrapDesiredSpecs(t, output), "\n---\n") {
 		var parsed struct {
 			Kind     string `json:"kind"`
 			Metadata struct {

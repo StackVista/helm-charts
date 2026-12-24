@@ -141,6 +141,7 @@ func TestUIAndAIResourcesFollowDedicatedHelpers(t *testing.T) {
 					require.Contains(t, after.Deployments, expected.Name)
 					actual := after.Deployments[expected.Name]
 					rewriteUIAndAIPod(t, &expected.Spec.Template, actual.Spec.Template, renames, after.Secrets)
+					allowDesiredSpecsChecksum(&expected.Spec.Template, actual.Spec.Template)
 					assert.Equal(t, *expected, actual)
 				}
 				assert.Len(t, after.Statefulsets, len(before.Statefulsets))

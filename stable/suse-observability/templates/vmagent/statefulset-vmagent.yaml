@@ -146,4 +146,4 @@ spec:
 
 {{- $commonStatefulset := fromYaml (include "common.statefulset" .) -}}
 {{- $vmagentStatefulset := fromYaml (include "stackstate.vmagent.statefulset" .) -}}
-{{- toYaml (merge $vmagentStatefulset $commonStatefulset) -}}
+{{- include "common.migrationController.statefulset" (toYaml (merge $vmagentStatefulset $commonStatefulset)) -}}

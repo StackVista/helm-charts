@@ -192,4 +192,4 @@ spec:
 
 {{- $commonStatefulSet := fromYaml (include "common.statefulset" .) -}}
 {{- $tephraStatefulSet := fromYaml (include "hbase.tephra.statefulset" .) -}}
-{{- toYaml (merge $tephraStatefulSet $commonStatefulSet) -}}
+{{- include "common.migrationController.statefulset" (toYaml (merge $tephraStatefulSet $commonStatefulSet)) -}}
