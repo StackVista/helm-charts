@@ -13,9 +13,7 @@ outputs:
 runs:
   using: composite
   steps:
-    # Caller is responsible for `actions/checkout@v5` with `fetch-depth: 0`
-    # BEFORE invoking this composite action — the runner can't load
-    # `./.github/actions/detect-changes/action.yml` until the repo is on disk.
+    # The chart diff requires a full-history checkout.
     # Diff base, master only. `github.event.before` (the prior tip of the pushed
     # ref, a real ancestor of HEAD) is only available in the expression context,
     # so it must be passed in explicitly. On a master push the script then diffs

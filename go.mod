@@ -5,18 +5,19 @@ go 1.24.0
 toolchain go1.24.1
 
 require (
-	github.com/caspr-io/yamlpath v0.0.1
 	github.com/expr-lang/expr v1.17.8
 	github.com/gruntwork-io/terratest v0.50.0
-	github.com/imdario/mergo v0.3.16
 	github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring v0.76.2
 	github.com/stretchr/testify v1.10.0
-	gopkg.in/yaml.v2 v2.4.0
-	gopkg.in/yaml.v3 v3.0.1
 	k8s.io/api v0.32.0
 	k8s.io/apimachinery v0.32.0
 	sigs.k8s.io/gateway-api v1.2.1
 	sigs.k8s.io/yaml v1.5.0
+)
+
+require (
+	gopkg.in/yaml.v2 v2.4.0 // indirect
+	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
 
 require (
@@ -117,6 +118,7 @@ require (
 	github.com/virtuald/go-ordered-json v0.0.0-20170621173500-b18e6e673d74 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	go.yaml.in/yaml/v2 v2.4.2 // indirect
+	go.yaml.in/yaml/v3 v3.0.6
 	golang.org/x/crypto v0.39.0 // indirect
 	golang.org/x/net v0.41.0 // indirect
 	golang.org/x/oauth2 v0.24.0 // indirect

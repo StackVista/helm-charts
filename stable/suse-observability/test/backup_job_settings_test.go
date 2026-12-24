@@ -447,3 +447,51 @@ func TestBackupSettingsInitializerWithoutContainerToolsResources(t *testing.T) {
 	require.NotNil(t, container.SecurityContext.AllowPrivilegeEscalation)
 	assert.False(t, *container.SecurityContext.AllowPrivilegeEscalation)
 }
+
+func TestBackupConfigurationTimeoutAndHeap(t *testing.T) {
+	t.Parallel()
+
+	cases := map[string]struct {
+		setValues       map[string]string
+		expectedTimeout string
+		expectedJava    string
+	}{
+		"defaults": {
+			expectedTimeout: "300",
+			expectedJava:    "-Xmx589m -Xms589m",
+		},
+		"overrides": {
+			setValues: map[string]string{
+				"backup.configuration.timeoutSeconds":                                 "900",
+				"stackstate.components.configurationBackup.resources.limits.memory":   "2000Mi",
+				"stackstate.components.configurationBackup.resources.requests.memory": "1500Mi",
+			},
+			expectedTimeout: "900",
+			expectedJava:    "-Xmx1376m -Xms982m",
+		},
+	}
+
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			output := helmtestutil.RenderHelmTemplateOptsNoError(t, "suse-observability", &helm.Options{
+				ValuesFiles: []string{"values/full.yaml"},
+				SetValues:   tc.setValues,
+			})
+			resources := helmtestutil.NewKubernetesResources(t, output)
+
+			cronJob, ok := resources.CronJobs["suse-observability-backup-conf"]
+			require.True(t, ok)
+			jobs := testJobsFromBackupRestoreScriptsConfigMap(t, &resources)
+			restoreJob, ok := jobs["job-configuration-restore-backup.yaml"]
+			require.True(t, ok)
+
+			for container, env := range map[string][]corev1.EnvVar{
+				"backup-conf":      cronJob.Spec.JobTemplate.Spec.Template.Spec.Containers[0].Env,
+				"restore-settings": restoreJob.Spec.Template.Spec.Containers[0].Env,
+			} {
+				assert.Contains(t, env, corev1.EnvVar{Name: "BACKUP_CONFIGURATION_TIMEOUT_SECONDS", Value: tc.expectedTimeout}, container)
+				assert.Contains(t, env, corev1.EnvVar{Name: "JAVA_OPTS", Value: tc.expectedJava}, container)
+			}
+		})
+	}
+}

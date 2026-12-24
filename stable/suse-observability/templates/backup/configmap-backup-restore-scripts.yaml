@@ -356,6 +356,7 @@ spec:
               value: nobody
             - name: ZOOKEEPER_QUORUM
               value: {{ include "stackgraph.zookeeper.endpoint" . | quote }}
+            {{- include "stackstate.backup.configuration.javaOpts" . | nindent 12 }}
               {{- include "stackstate.component.envsFromExistingSecrets" .Values.stackstate.components.all.envsFromExistingSecrets | nindent 12}}
             - name: BACKUP_FILE
               value: "REPLACE_ME_BACKUP_FILE_REPLACE_ME"

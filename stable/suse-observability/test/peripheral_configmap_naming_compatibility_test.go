@@ -154,6 +154,7 @@ func checkPeripheralConfigMapNamingCompatibility(t *testing.T, beforeChart strin
 				target := after.Deployments[name]
 				allowed := deployment.DeepCopy()
 				rewritePeripheralConfigMapReferences(&allowed.Spec.Template.Spec, renames)
+				allowDesiredSpecsChecksum(&allowed.Spec.Template, target.Spec.Template)
 				for _, volume := range deployment.Spec.Template.Spec.Volumes {
 					if volume.ConfigMap == nil || renames["ConfigMap/"+volume.ConfigMap.Name] == "" {
 						continue

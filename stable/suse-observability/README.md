@@ -2,7 +2,7 @@
 
 Helm chart for SUSE Observability
 
-Current chart version is `2.13.2-pre.110`
+Current chart version is `2.14.1-pre.19`
 
 **Homepage:** <https://gitlab.com/stackvista/stackstate.git>
 
@@ -945,6 +945,7 @@ Values are documented by support level.
 | backup.configuration.securityContext.runAsGroup | The GID (group ID) of the owning user of the process | int | `65534` |
 | backup.configuration.securityContext.runAsNonRoot | Ensure that the user is not root (!= 0) | bool | `true` |
 | backup.configuration.securityContext.runAsUser | The UID (user ID) of the owning user of the process | int | `65534` |
+| backup.configuration.timeoutSeconds | Maximum time, in seconds, for creating or restoring the settings backup. Increase it when installations with many settings fail with "Creating the settings backup timed out". | int | `300` |
 | backup.configuration.yaml.maxSizeLimit | Max size of the settings backup or installed via a stackpack | string | `"100Mi"` |
 | backup.elasticsearch.bucketName | Name of the storage bucket where ElasticSearch snapshots are stored. | string | `"sts-elasticsearch-backup"` |
 | backup.elasticsearch.enabled | Enable scheduled ElasticSearch snapshots (creation of the SLM policy). Set to false to disable (do NOT use an invalid cron schedule). Only takes effect when global.backup.enabled is true. | bool | `true` |

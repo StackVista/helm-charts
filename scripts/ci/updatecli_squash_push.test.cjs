@@ -19,7 +19,11 @@ shift 5
 printf '%s\\n' "$*" >> "$TEST_LOG"
 case "$1" in
   ls-remote) exit "$REMOTE_STATUS" ;;
-  clone) exit 17 ;;
+  clone)
+    if [[ "$CLONE_STATUS" == 0 ]]; then mkdir -p "\${@: -1}"; fi
+    exit "$CLONE_STATUS"
+    ;;
+  push) exit 0 ;;
   *) echo "unexpected git command" >&2; exit 99 ;;
 esac
 `, { mode: 0o755 });
@@ -36,6 +40,7 @@ esac
         GH_TOKEN: 'test-token-never-log', GITHUB_REPOSITORY: 'example/private',
         PUSH_CLONE_DIRECTORY: clone, TEST_LOG: log,
         REMOTE_STATUS: String(remoteStatus),
+        CLONE_STATUS: '17',
         CHECK_ACCESS_ONLY: String(checkOnly),
       },
     });
@@ -58,6 +63,30 @@ esac
       assert.match(result.stderr, /cannot read example\/private with the follow-up GH_TOKEN/);
       assert.ok(!result.stdout.includes('no changes'));
     }
+  }
+  const fixture = path.join(tmp, 'updatecli_squash_push.sh');
+  fs.copyFileSync(script, fixture);
+  fs.writeFileSync(path.join(tmp, 'util.sh'), 'create_commit_on_branch_with_retry() { printf "%s" "$COMMIT_URL"; }\n');
+  const sha = '1234567890abcdef1234567890abcdef12345678';
+  for (const [branch, commit, expected] of [
+    ['working', sha, `head_sha=${sha}\n`],
+    ['working', '', ''],
+    ['master', sha, ''],
+  ]) {
+    const output = path.join(tmp, 'outputs');
+    fs.writeFileSync(output, '');
+    const result = spawnSync('bash', [fixture, 'working', 'master', 'test', branch], {
+      encoding: 'utf8',
+      env: {
+        ...process.env, PATH: `${bin}:${process.env.PATH}`,
+        GH_TOKEN: 'test-token-never-log', GITHUB_REPOSITORY: 'example/private',
+        GITHUB_OUTPUT: output, PUSH_CLONE_DIRECTORY: path.join(tmp, 'output-clone'), TEST_LOG: path.join(tmp, 'calls'),
+        REMOTE_STATUS: '0', CLONE_STATUS: '0', CHECK_ACCESS_ONLY: 'false',
+        COMMIT_URL: commit ? `https://github.com/example/private/commit/${commit}` : '',
+      },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(fs.readFileSync(output, 'utf8'), expected);
   }
   console.log('Updatecli Git authentication/preflight tests passed');
 } finally {

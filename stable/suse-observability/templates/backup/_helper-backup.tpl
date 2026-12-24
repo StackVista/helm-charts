@@ -135,6 +135,8 @@ stackpacks/
   value: {{ .Values.backup.configuration.scheduled.backupRetentionTimeDelta | quote }}
 - name: BACKUP_CONFIGURATION_MAX_LOCAL_FILES
   value: {{ .Values.backup.configuration.maxLocalFiles | quote }}
+- name: BACKUP_CONFIGURATION_TIMEOUT_SECONDS
+  value: {{ .Values.backup.configuration.timeoutSeconds | int | quote }}
 - name: BACKUP_STACKPACKS_DIR
   value: {{ include "stackstate.stackpacks.backup.dir" . | quote }}
 - name: STACKSTATE_ROUTER_ENDPOINT
@@ -324,5 +326,16 @@ annotations:
 {{- with mergeOverwrite (deepCopy ($container.securityContext | default dict)) $overrides }}
 securityContext:
   {{- toYaml . | nindent 2 }}
+{{- end -}}
+{{- end -}}
+
+{{/* Without this the JVM defaults to a quarter of the container memory for heap. */}}
+{{- define "stackstate.backup.configuration.javaOpts" -}}
+{{- $resources := .Values.stackstate.components.configurationBackup.resources | default dict -}}
+{{- $limits := $resources.limits | default dict -}}
+{{- $requests := $resources.requests | default dict -}}
+{{- if $limits.memory -}}
+- name: JAVA_OPTS
+  value: {{ include "stackstate.jvm.heapParams" (dict "MemoryLimit" $limits.memory "MemoryRequest" ($requests.memory | default "") "BaseMemoryConsumption" "250Mi" "JavaHeapMemoryFraction" "75") | quote }}
 {{- end -}}
 {{- end -}}

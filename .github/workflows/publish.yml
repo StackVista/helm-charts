@@ -37,9 +37,16 @@ env:
   AWS_WEB_IDENTITY_TOKEN_FILE: /var/run/secrets/eks.amazonaws.com/serviceaccount/token
   AWS_REGION: eu-west-1
 
+permissions:
+  contents: read
+
 jobs:
+  workflow_security:
+    uses: $/.github/workflows/zizmor.yml
+
   # Prerelease: rewrites Chart.yaml version to `-pre.N`, then cm-pushes.
   push_prerelease_to_public:
+    needs: workflow_security
     if: github.repository == 'StackVista/helm-charts-internal'
     runs-on: docker
     container:
@@ -51,7 +58,9 @@ jobs:
     env:
       CHART: stable/${{ inputs.chart }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Configure helm repos
         run: |
           helm repo add deliveryhero    https://charts.deliveryhero.io
@@ -82,6 +91,7 @@ jobs:
 
   # Prerelease: script adds `-pre` suffix to Chart.yaml version before upload.
   push_prerelease_to_rancher:
+    needs: workflow_security
     if: github.repository == 'StackVista/helm-charts-internal' && inputs.chart == 'suse-observability-agent'
     runs-on: docker
     container:
@@ -93,7 +103,9 @@ jobs:
       volumes:
         - /var/run/secrets/eks.amazonaws.com:/var/run/secrets/eks.amazonaws.com   # IRSA token
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Configure helm repos
         run: |
           helm repo add deliveryhero    https://charts.deliveryhero.io
@@ -105,7 +117,7 @@ jobs:
 
   # Release: plain cm-push of whatever's in Chart.yaml (no rewriting).
   push_to_public:
-    needs: push_prerelease_to_public
+    needs: [workflow_security, push_prerelease_to_public]
     if: github.repository == 'StackVista/helm-charts-internal' && !inputs.prerelease_only
     runs-on: docker
     container:
@@ -117,7 +129,9 @@ jobs:
     env:
       CHART: stable/${{ inputs.chart }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Configure helm repos
         run: |
           helm repo add deliveryhero    https://charts.deliveryhero.io
@@ -143,7 +157,7 @@ jobs:
 
   # Release: same script with `release` arg — ships the unmodified Chart.yaml version.
   push_to_rancher:
-    needs: push_prerelease_to_rancher
+    needs: [workflow_security, push_prerelease_to_rancher]
     if: github.repository == 'StackVista/helm-charts-internal' && !inputs.prerelease_only && inputs.chart == 'suse-observability-agent'
     runs-on: docker
     container:
@@ -155,7 +169,9 @@ jobs:
       volumes:
         - /var/run/secrets/eks.amazonaws.com:/var/run/secrets/eks.amazonaws.com   # IRSA token
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Configure helm repos
         run: |
           helm repo add deliveryhero    https://charts.deliveryhero.io

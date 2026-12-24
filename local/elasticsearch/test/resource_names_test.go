@@ -169,7 +169,7 @@ func TestElasticsearchResourcesFollowDedicatedHelpers(t *testing.T) {
 func elasticsearchNamingDocuments(t *testing.T, output string) map[string]map[string]interface{} {
 	t.Helper()
 	documents := map[string]map[string]interface{}{}
-	decoder := k8syaml.NewYAMLOrJSONDecoder(strings.NewReader(output), 4096)
+	decoder := k8syaml.NewYAMLOrJSONDecoder(strings.NewReader(helmtestutil.UnwrapDesiredSpecs(t, output)), 4096)
 	for {
 		var object map[string]interface{}
 		err := decoder.Decode(&object)

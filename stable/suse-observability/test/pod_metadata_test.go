@@ -340,6 +340,12 @@ func strictPodMetadataTemplates(t *testing.T, output string) map[string]corev1.P
 	for _, document := range strings.Split(output, "\n---\n") {
 		var identity metav1.PartialObjectMetadata
 		require.NoError(t, yaml.Unmarshal([]byte(document), &identity))
+		if identity.Kind == "ConfigMap" && identity.Labels[helmtestutil.DesiredSpecLabel] == "true" {
+			var cm corev1.ConfigMap
+			require.NoError(t, yaml.Unmarshal([]byte(document), &cm))
+			document = cm.Data["statefulset.yaml"]
+			require.NoError(t, yaml.Unmarshal([]byte(document), &identity))
+		}
 		if identity.Kind != "Deployment" && identity.Kind != "StatefulSet" && identity.Kind != "CronJob" {
 			continue
 		}

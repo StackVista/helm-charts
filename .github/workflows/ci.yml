@@ -31,6 +31,10 @@ env:
         || 'false' }}
 
 jobs:
+  workflow_security:
+    if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/tags/suse-observability/')
+    uses: $/.github/workflows/zizmor.yml
+
   # Emits per-chart matrices (stable, local) + the `resource_usage_changed` flag — single
   # up-front diff, downstream jobs fan out from its outputs.
   detect_changes:
@@ -47,7 +51,7 @@ jobs:
       local: ${{ steps.d.outputs.local }}
       resource_usage_changed: ${{ steps.d.outputs.resource_usage_changed }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -58,7 +62,7 @@ jobs:
             require(`${process.env.GITHUB_WORKSPACE}/scripts/ci/bump-suse-prerelease.test.cjs`);
             require(`${process.env.GITHUB_WORKSPACE}/scripts/ci/updatecli_squash_push.test.cjs`);
       - id: d
-        uses: ./.github/actions/detect-changes
+        uses: $/.github/actions/detect-changes
 
   # Builds each affected stable chart dependencies, runs a package smoke test in /tmp,
   # and uploads `charts/` as the `build-<chart>` artifact reused downstream.
@@ -76,8 +80,12 @@ jobs:
       fail-fast: false
       matrix:
         chart: ${{ fromJson(needs.detect_changes.outputs.stable) }}
+    env:
+      CHART: ${{ matrix.chart }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Configure helm repos and fetch deps
         run: |
           helm repo add deliveryhero    https://charts.deliveryhero.io
@@ -86,14 +94,14 @@ jobs:
           helm repo add victoriametrics https://victoriametrics.github.io/helm-charts
           helm repo update
       - name: Build nested file:// deps
-        run: ./scripts/ci/build_nested_local_deps.sh stable/${{ matrix.chart }}
+        run: ./scripts/ci/build_nested_local_deps.sh "stable/$CHART"
       - name: Build chart
         run: |
-          helm dependencies build stable/${{ matrix.chart }}
+          helm dependencies build "stable/$CHART"
           pkg_tmp_dir="$(mktemp -d)"
-          helm package --destination "$pkg_tmp_dir" stable/${{ matrix.chart }}
+          helm package --destination "$pkg_tmp_dir" "stable/$CHART"
           ./scripts/ci/verify_packaged_deps.sh "$pkg_tmp_dir"/*.tgz
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-${{ matrix.chart }}
           path: |
@@ -116,8 +124,12 @@ jobs:
       fail-fast: false
       matrix:
         chart: ${{ fromJson(needs.detect_changes.outputs.local) }}
+    env:
+      CHART: ${{ matrix.chart }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Configure helm repos
         run: |
           helm repo add deliveryhero    https://charts.deliveryhero.io
@@ -126,16 +138,16 @@ jobs:
           helm repo add victoriametrics https://victoriametrics.github.io/helm-charts
           helm repo update
       - name: Build nested file:// deps
-        run: ./scripts/ci/build_nested_local_deps.sh local/${{ matrix.chart }}
+        run: ./scripts/ci/build_nested_local_deps.sh "local/$CHART"
       - name: Build chart
-        run: helm dependencies build local/${{ matrix.chart }}
+        run: helm dependencies build "local/$CHART"
       # Multi-path upload: `charts/` is what consumers actually need, but it can be empty
       # for leaf charts (no `dependencies:` in Chart.yaml). Adding `Chart.yaml` (always
       # exists) ensures the artifact is never empty so `upload-artifact` doesn't warn and
       # `download-artifact` doesn't fail. As a bonus, multi-path uploads preserve the
       # parent directory in the artifact — consumers download into `local/<chart>/` and
       # the layout is identical to the source tree (the same shape build_stable uses).
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: build-local-${{ matrix.chart }}
           path: |
@@ -158,23 +170,27 @@ jobs:
       fail-fast: false
       matrix:
         chart: ${{ fromJson(needs.detect_changes.outputs.stable) }}
+    env:
+      CHART: ${{ matrix.chart }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build-${{ matrix.chart }}
           path: stable/${{ matrix.chart }}/
       - run: ./scripts/ci/validate_before_script.sh
-      - run: yamale --schema /etc/ct/chart_schema.yaml stable/${{ matrix.chart }}/Chart.yaml
-      - run: yamllint --config-file lintconf.yaml stable/${{ matrix.chart }}/Chart.yaml
-      - run: yamllint --config-file lintconf.yaml stable/${{ matrix.chart }}/values.yaml
+      - run: yamale --schema /etc/ct/chart_schema.yaml "stable/$CHART/Chart.yaml"
+      - run: yamllint --config-file lintconf.yaml "stable/$CHART/Chart.yaml"
+      - run: yamllint --config-file lintconf.yaml "stable/$CHART/values.yaml"
       - run: |
-          if [ -f stable/${{ matrix.chart }}/ci/default-values.yaml ]; then
-            yamllint --config-file lintconf.yaml stable/${{ matrix.chart }}/ci/default-values.yaml
-            helm lint stable/${{ matrix.chart }} --values stable/${{ matrix.chart }}/ci/default-values.yaml
+          if [ -f "stable/$CHART/ci/default-values.yaml" ]; then
+            yamllint --config-file lintconf.yaml "stable/$CHART/ci/default-values.yaml"
+            helm lint "stable/$CHART" --values "stable/$CHART/ci/default-values.yaml"
           fi
-      - run: ./scripts/ci/validate_local_dep_versions.sh stable/${{ matrix.chart }}
-      - run: ./scripts/ci/validate_kubeconform.sh stable/${{ matrix.chart }}
+      - run: ./scripts/ci/validate_local_dep_versions.sh "stable/$CHART"
+      - run: ./scripts/ci/validate_kubeconform.sh "stable/$CHART"
 
   # `skopeo inspect` every image referenced by the chart, to catch typo'd tags / missing
   # public mirrors. Only suse-observability + suse-observability-agent ship a list-images
@@ -194,19 +210,23 @@ jobs:
       fail-fast: false
       matrix:
         chart: [suse-observability, suse-observability-agent]
+    env:
+      CHART: ${{ matrix.chart }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # validator runs `helm template`/`show`, which needs subcharts materialised — pull
       # build_stable's artifact down before running it.
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: contains(needs.detect_changes.outputs.stable, format('"{0}"', matrix.chart))
         with:
           name: build-${{ matrix.chart }}
           path: stable/${{ matrix.chart }}/
       - if: contains(needs.detect_changes.outputs.stable, format('"{0}"', matrix.chart))
-        run: ./scripts/ci/validate_quoted_tags.sh stable/${{ matrix.chart }}
+        run: ./scripts/ci/validate_quoted_tags.sh "stable/$CHART"
       - if: contains(needs.detect_changes.outputs.stable, format('"{0}"', matrix.chart))
-        run: ./scripts/ci/validate_chart_images.sh stable/${{ matrix.chart }}
+        run: ./scripts/ci/validate_chart_images.sh "stable/$CHART"
 
   # Same lint/schema/kubeconform as `validate_stable`, for local charts. No version-bump
   # check — local charts are pinned to `version: "*"` by consumers and never bumped on their own.
@@ -224,27 +244,31 @@ jobs:
       fail-fast: false
       matrix:
         chart: ${{ fromJson(needs.detect_changes.outputs.local) }}
+    env:
+      CHART: ${{ matrix.chart }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # build_local's multi-path artifact (charts/ + Chart.yaml) preserves `local/<chart>/`
       # parent dir when downloaded into that path. Same pattern as validate_stable.
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build-local-${{ matrix.chart }}
           path: local/${{ matrix.chart }}/
       - run: ./scripts/ci/validate_before_script.sh
-      - run: yamale --schema /etc/ct/chart_schema.yaml local/${{ matrix.chart }}/Chart.yaml
-      - run: yamllint --config-file lintconf.yaml local/${{ matrix.chart }}/Chart.yaml
+      - run: yamale --schema /etc/ct/chart_schema.yaml "local/$CHART/Chart.yaml"
+      - run: yamllint --config-file lintconf.yaml "local/$CHART/Chart.yaml"
       - run: |
-          if [ -f local/${{ matrix.chart }}/values.yaml ]; then
-            yamllint --config-file lintconf.yaml local/${{ matrix.chart }}/values.yaml
+          if [ -f "local/$CHART/values.yaml" ]; then
+            yamllint --config-file lintconf.yaml "local/$CHART/values.yaml"
           fi
-          if [ -f local/${{ matrix.chart }}/ci/default-values.yaml ]; then
-            yamllint --config-file lintconf.yaml local/${{ matrix.chart }}/ci/default-values.yaml
-            helm lint local/${{ matrix.chart }} --values local/${{ matrix.chart }}/ci/default-values.yaml
+          if [ -f "local/$CHART/ci/default-values.yaml" ]; then
+            yamllint --config-file lintconf.yaml "local/$CHART/ci/default-values.yaml"
+            helm lint "local/$CHART" --values "local/$CHART/ci/default-values.yaml"
           fi
-      - run: ./scripts/ci/validate_local_dep_versions.sh local/${{ matrix.chart }}
-      - run: ./scripts/ci/validate_kubeconform.sh local/${{ matrix.chart }}
+      - run: ./scripts/ci/validate_local_dep_versions.sh "local/$CHART"
+      - run: ./scripts/ci/validate_kubeconform.sh "local/$CHART"
 
   # Enforces that each affected chart's Chart.yaml version was bumped vs the target branch.
   # suse-observability is exempt — its version is auto-bumped by the post-publish script,
@@ -264,15 +288,17 @@ jobs:
       matrix:
         chart: ${{ fromJson(needs.detect_changes.outputs.stable) }}
     env:
+      CHART: ${{ matrix.chart }}
       TARGET_BRANCH: ${{ github.base_ref || 'master' }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
       - if: matrix.chart != 'suse-observability'
         run: |
           ./scripts/ci/validate_before_script.sh
-          ./scripts/ci/verify_versions_bumped.sh ${{ matrix.chart }}
+          ./scripts/ci/verify_versions_bumped.sh "$CHART"
 
   # Terratest helm-template tests for each affected stable chart on `xlarge`. Skips
   # with a notice for charts without a `test/` directory.
@@ -290,27 +316,31 @@ jobs:
       fail-fast: false
       matrix:
         chart: ${{ fromJson(needs.detect_changes.outputs.stable) }}
+    env:
+      CHART: ${{ matrix.chart }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       # Terratest's `helm.RenderTemplate` needs subcharts materialised — pull
       # build_stable's artifact down before running.
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build-${{ matrix.chart }}
           path: stable/${{ matrix.chart }}/
-      - run: apk add --no-cache tar   # GNU tar — actions/cache@v5 uses `tar --posix`, busybox lacks it
-      - uses: actions/cache@v5
+      - run: apk add --no-cache tar   # GNU tar — actions/cache uses `tar --posix`, busybox lacks it
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /go/pkg/mod/
           key: gomod-${{ hashFiles('go.mod', 'go.sum') }}
       # `ls <glob> >/dev/null 2>&1` is the POSIX-portable "does any file match?" — busybox
       # `sh` (Alpine default) has no `compgen`. `-v` on go test streams live test progress.
       - run: |
-          if ls stable/${{ matrix.chart }}/test/*.go >/dev/null 2>&1; then
+          if ls "stable/$CHART/test/"*.go >/dev/null 2>&1; then
             go mod download
-            go test -v -parallel 4 -timeout 2h ./stable/${{ matrix.chart }}/test/...
+            go test -v -parallel 4 -timeout 2h "./stable/$CHART/test/..."
           else
-            echo "::notice::no tests for ${{ matrix.chart }}, skipping"
+            echo "::notice::no tests for $CHART, skipping"
           fi
 
   collection_declaration_validation:
@@ -334,7 +364,7 @@ jobs:
           name: build-suse-observability-agent
           path: stable/suse-observability-agent/
       - name: Set up the chart's Go toolchain
-        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         env:
           GOPATH: ${{ runner.temp }}/collectiondeclaration-go
         with:
@@ -363,28 +393,30 @@ jobs:
       fail-fast: false
       matrix:
         chart: ${{ fromJson(needs.detect_changes.outputs.local) }}
+    env:
+      CHART: ${{ matrix.chart }}
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build-local-${{ matrix.chart }}
           path: local/${{ matrix.chart }}/
-      - run: apk add --no-cache tar   # GNU tar — actions/cache@v5 uses `tar --posix`, busybox lacks it
-      - uses: actions/cache@v5
+      - run: apk add --no-cache tar   # GNU tar — actions/cache uses `tar --posix`, busybox lacks it
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /go/pkg/mod/
           key: gomod-${{ hashFiles('go.mod', 'go.sum') }}
       - run: |
-          if ls local/${{ matrix.chart }}/test/*.go >/dev/null 2>&1; then
+          if ls "local/$CHART/test/"*.go >/dev/null 2>&1; then
             go mod download
-            go test -v ./local/${{ matrix.chart }}/test/...
+            go test -v "./local/$CHART/test/..."
           else
-            echo "::notice::no tests for ${{ matrix.chart }}, skipping"
+            echo "::notice::no tests for $CHART, skipping"
           fi
       - name: Shell self-checks (local/<chart>/scripts/*-test.sh)
         shell: bash
-        env:
-          CHART: ${{ matrix.chart }}
         run: |
           shopt -s nullglob
           checks=("local/$CHART/scripts/"*-test.sh)
@@ -412,9 +444,11 @@ jobs:
         username: ${{ vars.REGISTRY_USER }}
         password: ${{ secrets.REGISTRY_PASSWORD }}
     steps:
-      - uses: actions/checkout@v5
-      - run: apk add --no-cache tar   # GNU tar — actions/cache@v5 uses `tar --posix`, busybox lacks it
-      - uses: actions/cache@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: apk add --no-cache tar   # GNU tar — actions/cache uses `tar --posix`, busybox lacks it
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: /go/pkg/mod/
           key: gomod-${{ hashFiles('go.mod', 'go.sum') }}
@@ -430,10 +464,49 @@ jobs:
           helm dependencies build stable/suse-observability
           go mod download
           go test -v ./test/...
-      - uses: actions/upload-artifact@v6
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: resource-usage
           path: test/resource_usage.txt
+
+  required_chart_ci:
+    name: Required chart CI
+    if: always() && github.repository == 'StackVista/helm-charts-internal'
+    needs:
+      - detect_changes
+      - build_stable
+      - build_local
+      - validate_stable
+      - validate_stable_images
+      - validate_local
+      - check_chart_version
+      - test_stable
+      - collection_declaration_validation
+      - test_local
+      - resource_usage
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require successful checks for the selected charts
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            . as $jobs |
+            def passed($names; $selected):
+              all($names[]; $jobs[.].result == (if $selected then "success" else "skipped" end));
+            .detect_changes.outputs as $changes |
+            ($changes.stable | fromjson) as $stable |
+            ($changes.local | fromjson) as $local |
+            ($stable | index("suse-observability-agent") != null) as $agent |
+            passed(["detect_changes"]; true) and
+            passed(["build_stable", "validate_stable", "check_chart_version", "test_stable"]; $stable != []) and
+            passed(["build_local", "validate_local", "test_local"]; $local != []) and
+            passed(["validate_stable_images"]; $agent or ($stable | index("suse-observability") != null)) and
+            passed(["collection_declaration_validation"]; $agent) and
+            passed(["resource_usage"]; $changes.resource_usage_changed == "true")
+          ' <<< "$JOBS"
 
   # Pushes each built chart to the internal chartmuseum. Step-level DRY_RUN gating leaves
   # the auth + setup path exercised on every push, so cutover-day isn't the first time the
@@ -441,6 +514,7 @@ jobs:
   # version before push; master-path tags + bumps the prerelease after push.
   push_to_internal:
     needs:
+      - workflow_security
       - detect_changes
       - build_stable
       - validate_stable
@@ -453,6 +527,7 @@ jobs:
     if: |
       github.repository == 'StackVista/helm-charts-internal' &&
       always() &&
+      needs.workflow_security.result == 'success' &&
       needs.build_stable.result == 'success' &&
       needs.validate_stable.result == 'success' &&
       (needs.validate_stable_images.result == 'success' || needs.validate_stable_images.result == 'skipped') &&
@@ -479,18 +554,18 @@ jobs:
     env:
       CHART: stable/${{ matrix.chart }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/download-artifact@v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: build-${{ matrix.chart }}
           path: stable/${{ matrix.chart }}/
 
       - name: Generate App token
         id: app-token
-        uses: actions/create-github-app-token@v3
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
           client-id: ${{ secrets.HELM_CHARTS_INTERNAL_GH_APP_CLIENT_ID }}
           private-key: ${{ secrets.HELM_CHARTS_INTERNAL_GH_APP_PRIVATE_KEY }}

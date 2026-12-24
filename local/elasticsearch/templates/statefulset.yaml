@@ -59,7 +59,8 @@ exec:
         fi
       fi
 {{- end -}}
----
+
+{{- define "elasticsearch.statefulset.manifest" -}}
 {{- $sizingReplicas := include "common.sizing.elasticsearch.replicas" . | trim -}}
 {{- $replicas := int (default $sizingReplicas .Values.replicas) }}
 apiVersion: {{ template "elasticsearch.statefulset.apiVersion" . }}
@@ -466,3 +467,6 @@ spec:
       {{- if .Values.extraContainers }}
 {{ tpl .Values.extraContainers . | indent 6 }}
       {{- end }}
+{{- end -}}
+---
+{{ include "common.migrationController.statefulset" (include "elasticsearch.statefulset.manifest" .) }}

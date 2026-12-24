@@ -85,6 +85,7 @@ var schedulingWorkloads = []schedulingWorkload{
 	{match: `Deployment/suse-observability-anomaly-detection-spotlight-manager`, layer: "anomaly-detection.manager"},
 	{match: `Deployment/suse-observability-rbac-agent`, layer: "kubernetes-rbac-agent.containers.rbacAgent"},
 	{match: `Deployment/suse-observability-kafkaup-operator-kafkaup`, layer: "kafkaup-operator"},
+	{match: `Deployment/suse-observability-migration-controller`, layer: app + "all"},
 	{match: `StatefulSet/suse-observability-hbase-hbase-master`, layer: "hbase.hbase.master"},
 	{match: `StatefulSet/suse-observability-hbase-hbase-rs`, layer: "hbase.hbase.regionserver"},
 	{match: `StatefulSet/suse-observability-hbase-hdfs-dn`, layer: "hbase.hdfs.datanode"},

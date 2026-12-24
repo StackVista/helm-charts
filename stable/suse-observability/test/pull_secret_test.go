@@ -2,13 +2,13 @@ package test
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
-	"log"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	"gitlab.com/StackVista/DevOps/helm-charts/helmtestutil"
-	"gopkg.in/yaml.v2"
 )
 
 func TestPullSecret(t *testing.T) {
@@ -68,16 +68,16 @@ func CheckPullSecret(t *testing.T, resources helmtestutil.KubernetesResources, s
 
 			assert.Contains(t, secret.Data, ".dockerconfigjson")
 			dockerConfigJson := secret.Data[".dockerconfigjson"]
-			dockerConfig := map[interface{}]interface{}{}
-			assert.NoError(t, yaml.Unmarshal(dockerConfigJson, &dockerConfig))
-			assert.Contains(t, dockerConfig, "auths")
-			auths := dockerConfig["auths"].(map[interface{}]interface{})
-			assert.Contains(t, auths, registry)
-			registryAuth := auths[registry].(map[interface{}]interface{})["auth"].(string)
-			decodedBytes, err := base64.StdEncoding.DecodeString(registryAuth)
-			if err != nil {
-				log.Fatalf("Error decoding base64 string: %v", err)
+			var dockerConfig struct {
+				Auths map[string]struct {
+					Auth string `json:"auth"`
+				} `json:"auths"`
 			}
+			require.NoError(t, json.Unmarshal(dockerConfigJson, &dockerConfig))
+			auth, ok := dockerConfig.Auths[registry]
+			require.True(t, ok, "missing auth for registry %q", registry)
+			decodedBytes, err := base64.StdEncoding.DecodeString(auth.Auth)
+			require.NoError(t, err)
 
 			assert.Equal(t, fmt.Sprintf("%s:%s", user, password), string(decodedBytes))
 			return

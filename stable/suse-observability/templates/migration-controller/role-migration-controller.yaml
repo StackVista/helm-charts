@@ -1,0 +1,40 @@
+{{- define "stackstate.migrationController.role" -}}
+metadata:
+  name: {{ include "stackstate.migrationController.fullname" . }}
+  labels:
+    app.kubernetes.io/component: migration-controller
+rules:
+  - apiGroups: ["apps"]
+    resources: ["statefulsets"]
+    verbs: ["get", "list", "create"]
+  - apiGroups: ["apps"]
+    resources: ["statefulsets"]
+    resourceNames:
+      {{- include "stackstate.migrationController.statefulsetNames" . | nindent 6 }}
+    verbs: ["patch", "delete"]
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["get", "list", "patch"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "delete"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["get", "list"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["list"]
+  - apiGroups: ["events.k8s.io"]
+    resources: ["events"]
+    verbs: ["create"]
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["list"]
+  - apiGroups: ["coordination.k8s.io"]
+    resources: ["leases"]
+    verbs: ["get", "create", "update", "delete"]
+{{- end -}}
+
+{{- $commonRole := fromYaml (include "common.role" .) -}}
+{{- $role := fromYaml (include "stackstate.migrationController.role" .) -}}
+{{- toYaml (merge $role $commonRole) -}}
