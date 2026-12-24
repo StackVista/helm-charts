@@ -1,5 +1,5 @@
 apiVersion: v2
-appVersion: 7.0.0-snapshot.20261224144412-master-e8639cc
+appVersion: 7.0.0-snapshot.20261224160322-master-7885d54
 version: 2.14.1-pre.22
 description: Helm chart for SUSE Observability
 keywords:
