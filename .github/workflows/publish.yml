@@ -3,6 +3,7 @@
 # - suse-observability-agent  → public chartmuseum AND Rancher OCI/S3 registry
 # Rancher path runs publish-suse-agent-to-rancher.sh (skopeo copy, aws s3 cp, cloudfront invalidate);
 # DRY_RUN passes through, wrapping destructive calls only.
+# Every push skips a version already in the target repo index, so a partially failed run can be re-dispatched.
 name: Publish chart
 
 on:
@@ -77,11 +78,7 @@ jobs:
           CHARTMUSEUM_USERNAME: ${{ secrets.CHARTMUSEUM_USERNAME }}
           CHARTMUSEUM_PASSWORD: ${{ secrets.CHARTMUSEUM_PASSWORD }}
           CHARTMUSEUM_URL:      ${{ secrets.CHARTMUSEUM_URL }}
-        run: |
-          helm cm-push \
-            --username "$CHARTMUSEUM_USERNAME" \
-            --password "$CHARTMUSEUM_PASSWORD" \
-            "$CHART" "$CHARTMUSEUM_URL"
+        run: ./scripts/ci/push-chart-to-chartmuseum.sh "$CHART"
 
   # Prerelease: script adds `-pre` suffix to Chart.yaml version before upload.
   push_prerelease_to_rancher:
@@ -142,11 +139,7 @@ jobs:
           CHARTMUSEUM_USERNAME: ${{ secrets.CHARTMUSEUM_USERNAME }}
           CHARTMUSEUM_PASSWORD: ${{ secrets.CHARTMUSEUM_PASSWORD }}
           CHARTMUSEUM_URL:      ${{ secrets.CHARTMUSEUM_URL }}
-        run: |
-          helm cm-push \
-            --username "$CHARTMUSEUM_USERNAME" \
-            --password "$CHARTMUSEUM_PASSWORD" \
-            "$CHART" "$CHARTMUSEUM_URL"
+        run: ./scripts/ci/push-chart-to-chartmuseum.sh "$CHART"
 
   # Release: same script with `release` arg — ships the unmodified Chart.yaml version.
   push_to_rancher:
