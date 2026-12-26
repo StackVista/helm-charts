@@ -1313,7 +1313,7 @@ stackstate:
         repository: stackstate/suse-observability-borg
         # stackstate.components.aiAssistant.image.tag -- Tag used for the `ai-assistant` component Docker image; this will override `stackstate.components.all.image.tag` on a per-service basis.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "20261225052612-c4a20542"
+        tag: "20261226034025-c4a20542"
       serviceAccount:
         # stackstate.components.aiAssistant.serviceAccount.annotations -- Annotations for the ai-assistant `ServiceAccount`. Useful for e.g. AWS IAM Role binding via IRSA: `eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/my-ai-assistant-role`.
         # @section -- Public
@@ -2110,7 +2110,7 @@ stackstate:
         repository: stackstate/clickhouse
         # stackstate.components.clickhouseCleanup.image.tag -- Container image tag for 'clickhouseCleanup' containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "26.8.68.13-so2"
+        tag: "26.8.69.10-so1"
         # stackstate.components.clickhouseCleanup.image.pullPolicy -- Image pull policy `clickhouseCleanup` containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -3448,7 +3448,7 @@ victoria-metrics:
       repository: stackstate/vmrestore
       # victoria-metrics.restore.image.tag -- Container image tag for 'vmrestore' containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-      tag: "1.155.0-so20"
+      tag: "1.155.0-so21"
       # victoria-metrics.restore.image.pullPolicy -- Image pull policy for `vmrestore` containers.
       # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
       pullPolicy: IfNotPresent
@@ -3510,7 +3510,7 @@ clickhouse:
     repository: stackstate/clickhouse
     # clickhouse.image.tag -- Container image tag for 'clickhouse' containers.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "26.8.68.13-so2"
+    tag: "26.8.69.10-so1"
   # clickhouse.replicaCount -- Number of ClickHouse replicas per shard to deploy. When using global.suseObservability.sizing.profile, this value is determined by the sizing profile (1 for most profiles, 3 for 4000-ha).
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
   replicaCount: null
@@ -3693,7 +3693,7 @@ kubernetes-rbac-agent:
         repository: stackstate/kubernetes-rbac-agent
         # kubernetes-rbac-agent.containers.rbacAgent.image.tag -- The tag for the docker image
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "3eb9a825-1217-release"
+        tag: "5500629a-1219-release"
       resources:
         requests:
           # kubernetes-rbac-agent.containers.rbacAgent.resources.requests.memory -- Memory resource requests.
