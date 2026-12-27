@@ -1259,7 +1259,7 @@ stackstate:
         repository: stackstate/suse-observability-mcp
         # stackstate.components.mcp.image.tag -- Tag used for the `mcp` component Docker image; this will override `stackstate.components.all.image.tag` on a per-service basis.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "20261225053137-11da6fab"
+        tag: "20261227033008-11da6fab"
       # stackstate.components.mcp.replicaCount -- Number of `mcp` replicas.
       # @section -- Public
       replicaCount: 1
@@ -1313,7 +1313,7 @@ stackstate:
         repository: stackstate/suse-observability-borg
         # stackstate.components.aiAssistant.image.tag -- Tag used for the `ai-assistant` component Docker image; this will override `stackstate.components.all.image.tag` on a per-service basis.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "20261226034025-c4a20542"
+        tag: "20261227034024-c4a20542"
       serviceAccount:
         # stackstate.components.aiAssistant.serviceAccount.annotations -- Annotations for the ai-assistant `ServiceAccount`. Useful for e.g. AWS IAM Role binding via IRSA: `eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/my-ai-assistant-role`.
         # @section -- Public
@@ -2110,7 +2110,7 @@ stackstate:
         repository: stackstate/clickhouse
         # stackstate.components.clickhouseCleanup.image.tag -- Container image tag for 'clickhouseCleanup' containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-        tag: "26.8.69.10-so1"
+        tag: "26.8.70.13-so1"
         # stackstate.components.clickhouseCleanup.image.pullPolicy -- Image pull policy `clickhouseCleanup` containers.
         # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
         pullPolicy: IfNotPresent
@@ -2658,7 +2658,7 @@ elasticsearch:
   maxUnavailable: 1
   # elasticsearch.imageTag -- Elasticsearch image tag. Updated by updatecli.
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-  imageTag: "8.19.26-so17"
+  imageTag: "8.19.27-so1"
   # elasticsearch.esJavaOpts -- JVM options of the Elasticsearch nodes, mainly the heap (`-Xmx`/`-Xms`). When unset, the heap is derived from the `elasticsearch.resources` memory request and `-Des.allow_insecure_settings=true` is added. A value replaces the derived heap; `-Des.allow_insecure_settings=true`, which backups need, is added unless the value sets it.
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
   esJavaOpts: null
@@ -3510,7 +3510,7 @@ clickhouse:
     repository: stackstate/clickhouse
     # clickhouse.image.tag -- Container image tag for 'clickhouse' containers.
     # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
-    tag: "26.8.69.10-so1"
+    tag: "26.8.70.13-so1"
   # clickhouse.replicaCount -- Number of ClickHouse replicas per shard to deploy. When using global.suseObservability.sizing.profile, this value is determined by the sizing profile (1 for most profiles, 3 for 4000-ha).
   # @ignored Internal: overriding it is not supported, and it may change or be removed in any release without notice.
   replicaCount: null
