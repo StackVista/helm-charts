@@ -167,7 +167,6 @@ spec:
 
 {{- if eq (include "hbase.deployment.mode" .) "Distributed" -}}
 {{- include "hbase.hdfs.validateReplication" . }}
-apiVersion: apps/v1
-kind: StatefulSet
-{{ include "hbase.hdfs.datanode.statefulset" . }}
+{{- $manifest := printf "apiVersion: apps/v1\nkind: StatefulSet\n%s" (include "hbase.hdfs.datanode.statefulset" .) -}}
+{{ include "common.migrationController.statefulset" $manifest }}
 {{- end -}}

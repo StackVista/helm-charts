@@ -147,5 +147,5 @@ spec:
 {{- if .Values.ai.assistant.enabled }}
 {{- $commonStatefulset := fromYaml (include "common.statefulset" .) -}}
 {{- $aiAssistantStatefulset := fromYaml (include "stackstate.ai-assistant.statefulset" .) -}}
-{{- toYaml (merge $aiAssistantStatefulset $commonStatefulset) -}}
+{{- include "common.migrationController.statefulset" (toYaml (merge $aiAssistantStatefulset $commonStatefulset)) -}}
 {{- end }}

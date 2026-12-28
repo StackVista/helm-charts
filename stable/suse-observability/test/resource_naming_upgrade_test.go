@@ -115,6 +115,7 @@ func TestResourceNamingUpgradeCompatibility(t *testing.T) {
 
 			allowSplitReceiverMonitors(t, expected, actual)
 			allowAiTaskToken(t, expected)
+			allowMigrationController(t, expected, actual)
 			for resource, fields := range expected {
 				actualFields, found := actual[resource]
 				if assert.True(t, found, "resource removed: %s", resource) {
@@ -145,6 +146,7 @@ func resourceNamingUpgradeContract(t *testing.T, output string) namingUpgradeCon
 		if object.GetKind() == "" {
 			continue
 		}
+		object = unwrapDesiredSpec(t, object)
 		name := object.GetName()
 		if name == "" && object.GetGenerateName() != "" {
 			name = object.GetGenerateName() + "<generated>"
@@ -561,4 +563,20 @@ func allowAiTaskToken(t *testing.T, expected namingUpgradeContract) {
 			"name":     "tmp",
 		}},
 	}
+}
+
+// allowMigrationController adds the migration controller and its RBAC. The
+// StatefulSets it owns keep their contracts: the comparison reads them from
+// their desired-spec ConfigMaps.
+func allowMigrationController(t *testing.T, expected, actual namingUpgradeContract) {
+	t.Helper()
+	added := 0
+	for resource, fields := range actual {
+		if strings.HasSuffix(resource, "-migration-controller") {
+			require.NotContains(t, expected, resource)
+			expected[resource] = fields
+			added++
+		}
+	}
+	require.Equal(t, 6, added, "Deployment, ServiceAccount, Role, RoleBinding, ClusterRole and ClusterRoleBinding")
 }

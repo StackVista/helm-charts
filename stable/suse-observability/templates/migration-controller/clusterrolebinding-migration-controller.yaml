@@ -1,0 +1,18 @@
+{{- define "stackstate.migrationController.clusterrolebinding" -}}
+metadata:
+  name: {{ include "stackstate.migrationController.clusterrole.fullname" . }}
+  labels:
+    app.kubernetes.io/component: migration-controller
+roleRef:
+  kind: ClusterRole
+  name: {{ include "stackstate.migrationController.clusterrole.fullname" . }}
+  apiGroup: rbac.authorization.k8s.io
+subjects:
+- kind: ServiceAccount
+  name: {{ include "stackstate.migrationController.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+{{- end -}}
+
+{{- $commonClusterRoleBinding := fromYaml (include "common.clusterrolebinding" .) -}}
+{{- $clusterRoleBinding := fromYaml (include "stackstate.migrationController.clusterrolebinding" .) -}}
+{{- toYaml (merge $clusterRoleBinding $commonClusterRoleBinding) -}}

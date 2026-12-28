@@ -102,5 +102,5 @@ spec:
 {{- if .Values.stackstate.components.workloadObserver.enabled }}
 {{- $commonStatefulset := fromYaml (include "common.statefulset" .) -}}
 {{- $workloadObserverStatefulset := fromYaml (include "stackstate.workloadObserver.statefulset" .) -}}
-{{- toYaml (merge $workloadObserverStatefulset $commonStatefulset) -}}
+{{- include "common.migrationController.statefulset" (toYaml (merge $workloadObserverStatefulset $commonStatefulset)) -}}
 {{- end }}

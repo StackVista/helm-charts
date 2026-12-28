@@ -65,6 +65,26 @@ function update_chart_version_in_readme_file() {
   sed -i -E "s/^(Current chart version is ).*$/\1\`$current_version\`/" "$readme_path"
 }
 
+# Succeeds when <chart> <version> is listed in the Helm repo index at <repo_url>.
+# Optional basic auth via INDEX_USERNAME / INDEX_PASSWORD (sent as a header file, so
+# the password never lands on a command line). An unreachable index is fatal rather
+# than being mistaken for "not published".
+function chart_version_published() {
+  local repo_url=${1:?repo url required} chart=${2:?chart required} version=${3:?version required}
+  local index_url="${repo_url%/}/index.yaml"
+  local index
+  if [[ -n "${INDEX_USERNAME:-}" ]]; then
+    index=$(curl -sSfL -H @<(printf 'Authorization: Basic %s\n' "$(printf '%s:%s' "$INDEX_USERNAME" "$INDEX_PASSWORD" | base64 | tr -d "\n")") "$index_url") || index=""
+  else
+    index=$(curl -sSfL "$index_url") || index=""
+  fi
+  if [[ -z "$index" ]]; then
+    echo "ERROR: failed to fetch ${index_url}" >&2
+    exit 1
+  fi
+  CHART="$chart" VERSION="$version" yq -e '.entries[strenv(CHART)][] | select(.version == strenv(VERSION))' <<<"$index" >/dev/null 2>&1
+}
+
 function get_secret_values() {
   # This function extracts credentials, etc and sets them as environment variables.
   secret_file=$1

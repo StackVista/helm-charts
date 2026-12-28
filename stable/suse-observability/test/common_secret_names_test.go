@@ -117,6 +117,7 @@ func TestCommonSecretReferencesFollowDedicatedHelper(t *testing.T) {
 					require.Contains(t, after.Deployments, name)
 					expected := deployment.DeepCopy()
 					references += rewriteCommonSecretPod(t, &expected.Spec.Template, after.Deployments[name].Spec.Template, legacy, explicit)
+					allowDesiredSpecsChecksum(&expected.Spec.Template, after.Deployments[name].Spec.Template)
 					assert.Equal(t, *expected, after.Deployments[name])
 				}
 				assert.Len(t, after.Deployments, len(before.Deployments))

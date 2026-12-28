@@ -1,3 +1,4 @@
+{{- define "zookeeper.statefulset.manifest" -}}
 {{- $replicaCount := include "common.sizing.zookeeper.effectiveReplicaCount" . | int -}}
 {{- $sizingPersistenceSize := include "common.sizing.zookeeper.persistence.size" . | trim -}}
 {{- $persistenceSize := default $sizingPersistenceSize .Values.persistence.size }}
@@ -411,3 +412,6 @@ spec:
         {{- end }}
     {{- end }}
   {{- end }}
+{{- end -}}
+
+{{- include "common.migrationController.statefulset" (include "zookeeper.statefulset.manifest" .) }}

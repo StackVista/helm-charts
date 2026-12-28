@@ -138,6 +138,7 @@ func backupNamingDocuments(t *testing.T, output string, renames map[string]strin
 		if len(object.Object) == 0 || object.GetKind() == "Pod" {
 			continue
 		} // Random Helm test Pod suffix.
+		object = unwrapDesiredSpec(t, object)
 		backupNamingObject(t, object.Object, renames, seen)
 		name := object.GetName()
 		if name == "" {
@@ -192,6 +193,13 @@ func backupNamingObject(t *testing.T, object map[string]interface{}, renames map
 				}
 			}
 		}
+	}
+	if kind == "Deployment" {
+		unstructured.RemoveNestedField(object, "spec", "template", "metadata", "annotations", desiredSpecsChecksum)
+		renameManagedStatefulSets(object, renames)
+	}
+	if kind == "Role" {
+		renameScopedStatefulSets(object, renames)
 	}
 	backupNamingReferences(object, renames)
 }

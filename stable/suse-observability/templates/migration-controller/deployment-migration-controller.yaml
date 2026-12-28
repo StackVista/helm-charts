@@ -1,0 +1,101 @@
+{{- define "stackstate.migrationController.container.main" -}}
+{{- $mc := .Values.global.suseObservability.migrationController -}}
+name: migration-controller
+image: "{{ include "common.image.registry" (dict "image" $mc.image "context" .) }}/{{ $mc.image.repository }}:{{ $mc.image.tag }}"
+imagePullPolicy: {{ $mc.image.pullPolicy | quote }}
+args: ["run"]
+ports:
+  - name: http
+    containerPort: 8080
+env:
+  - name: NAMESPACE
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.namespace
+  - name: POD_NAME
+    valueFrom:
+      fieldRef:
+        fieldPath: metadata.name
+  - name: LISTEN_ADDRESS
+    value: ":8080"
+  - name: STORAGECLASS_CHECK
+    value: {{ $mc.storageClassCheck | quote }}
+  - name: OFFLINE_STORAGE_CLASSES
+    value: {{ join "," $mc.offlineStorageClasses | quote }}
+  - name: STATEFULSETS
+    value: {{ include "stackstate.migrationController.statefulsetNames" . | fromYamlArray | join "," | quote }}
+  - name: NO_PROGRESS_TIMEOUT
+    value: {{ $mc.noProgressTimeoutSeconds | quote }}
+  - name: FS_RESTART_AFTER
+    value: {{ $mc.fsResizeRestartAfterSeconds | quote }}
+livenessProbe:
+  httpGet:
+    path: /healthz
+    port: http
+  periodSeconds: 15
+readinessProbe:
+  httpGet:
+    path: /readyz
+    port: http
+  periodSeconds: 5
+securityContext:
+  {{- include "common.container.restrictedSecurityContext" . | nindent 2 }}
+  readOnlyRootFilesystem: true
+{{- with $mc.resources }}
+resources:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end -}}
+
+{{- define "stackstate.migrationController.deployment" -}}
+{{- $commonContainer := omit (fromYaml (include "common.container" .)) "livenessProbe" "readinessProbe" -}}
+{{- $overrideContainer := fromYaml (include "stackstate.migrationController.container.main" .) -}}
+{{- $mainContainer := merge $overrideContainer $commonContainer -}}
+metadata:
+  name: {{ include "stackstate.migrationController.fullname" . }}
+  labels:
+    app.kubernetes.io/component: migration-controller
+    {{- include "suse-observability.labels.global" . | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/component: migration-controller
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      annotations:
+        checksum/desired-specs: {{ include "stackstate.migrationController.desiredSpecs" . | sha256sum | quote }}
+        {{- range $key, $value := .Values.stackstate.components.all.podAnnotations }}
+        {{ $key | quote }}: {{ $value | quote }}
+        {{- end }}
+      labels:
+        app.kubernetes.io/component: migration-controller
+        {{- include "suse-observability.labels.global" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ include "stackstate.migrationController.fullname" . }}
+      {{- include "stackstate.image.pullSecret.name" (dict "context" $) | nindent 6 }}
+      containers:
+      - {{ toYaml $mainContainer | nindent 8 }}
+    {{- with .Values.stackstate.components.all.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+    {{- end }}
+    {{- $affinity := include "suse-observability.global.affinity" (dict "componentAffinity" dict "allAffinity" .Values.stackstate.components.all.affinity "context" .) }}
+    {{- if $affinity }}
+      affinity:
+        {{- $affinity | nindent 8 }}
+    {{- end }}
+    {{- with include "suse-observability.tolerations" (dict "layers" (list .Values.stackstate.components.all.tolerations) "context" .) }}
+      tolerations:
+        {{- . | nindent 8 }}
+    {{- end }}
+    {{- if .Values.stackstate.components.all.securityContext.enabled }}
+      securityContext: {{- omit .Values.stackstate.components.all.securityContext "enabled" | toYaml | nindent 8 }}
+    {{- end }}
+{{- end -}}
+
+{{- $commonDeployment := fromYaml (include "common.deployment" .) -}}
+{{- $deployment := fromYaml (include "stackstate.migrationController.deployment" .) -}}
+{{- toYaml (merge $deployment $commonDeployment) -}}

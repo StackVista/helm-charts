@@ -28,6 +28,9 @@ the receiver; the allowlist expects the three split monitors with the same
 selector labels instead.
 The allowlist also adds the AI task token key hook, its RBAC, and the key
 volumes on the AI proxy pod and the AI Assistant.
+The migration controller's Deployment and RBAC are added too. The StatefulSets
+it owns are read from their desired-spec ConfigMaps, so their selectors,
+service names and claim templates are still checked against the baseline.
 It then compares those expectations with a fresh rendering of the current chart.
 Unexpected additions or removals also fail.
 

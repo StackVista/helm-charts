@@ -153,8 +153,7 @@ spec:
 
 {{- if eq (include "hbase.deployment.mode" .) "Distributed" -}}
 {{- if .Values.hdfs.secondarynamenode.enabled -}}
-apiVersion: apps/v1
-kind: StatefulSet
-{{ include "hbase.hdfs.secondarynamenode.statefulset" . }}
+{{- $manifest := printf "apiVersion: apps/v1\nkind: StatefulSet\n%s" (include "hbase.hdfs.secondarynamenode.statefulset" .) -}}
+{{ include "common.migrationController.statefulset" $manifest }}
 {{- end -}}
 {{- end -}}

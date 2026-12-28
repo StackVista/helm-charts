@@ -169,5 +169,5 @@ spec:
 {{- if eq (include "hbase.deployment.mode" .) "Mono" -}}
 {{- $commonStatefulSet := fromYaml (include "common.statefulset" .) -}}
 {{- $stackgraphStatefulSet := fromYaml (include "stackgraph.statefulset" .) -}}
-{{- toYaml (merge $stackgraphStatefulSet $commonStatefulSet) -}}
+{{- include "common.migrationController.statefulset" (toYaml (merge $stackgraphStatefulSet $commonStatefulSet)) -}}
 {{- end -}}

@@ -23,4 +23,13 @@ Configuration Summary:
    For service token usage and migration instructions, see: https://l.stackstate.com/v7.0/ui-service-tokens
 {{- end }}
 
+Migration controller:
+   The migration controller owns the PVC-backed StatefulSets and resizes their volumes.
+   • Upgrading from a version without it recreates each of these StatefulSets once, keeping
+     its volumes. All their pods restart in that upgrade, so plan a maintenance window.
+     Do not run it with --atomic or --rollback-on-failure: rolling it back is not supported.
+     If it fails, run the upgrade again.
+   • That upgrade, and upgrades that raise a volume size, need --wait --timeout 30m (or longer);
+     Helm waits for the controller to become ready, once every StatefulSet has rolled out.
+
 For more information, visit: https://documentation.suse.com/cloudnative/suse-observability/latest/en/k8s-quick-start-guide.html

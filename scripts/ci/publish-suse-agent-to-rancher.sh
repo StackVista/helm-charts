@@ -127,6 +127,18 @@ function verifySignatureCopy() {
   fi
 }
 
+get_secret_values "${build_root}/sops.rancher-helm-credentials.yaml"
+
+target_version=$(yq -r '.version' stable/suse-observability-agent/Chart.yaml)
+if [[ "$release" != "release" ]]; then
+  target_version="${target_version}-pre"
+fi
+# Chart upload is the last step, so a published chart means images were already copied.
+if chart_version_published "https://s3.amazonaws.com/${RANCHER_HELM_REGISTRY_BUCKET}" suse-observability-agent "$target_version"; then
+  echo "suse-observability-agent ${target_version} is already published to Rancher, skipping"
+  exit 0
+fi
+
 cd stable/suse-observability-agent || exit
 
 echo "Pushing container images to Rancher container registry"
@@ -136,8 +148,6 @@ helm dependencies update .
 image_list_file="o11y-agent-images.txt"
 
 ./installation/o11y-agent-get-images.sh -d . > "${image_list_file}"
-
-get_secret_values "${build_root}/sops.rancher-helm-credentials.yaml"
 
 # Pull and push the images from the list
 while IFS= read -r image; do

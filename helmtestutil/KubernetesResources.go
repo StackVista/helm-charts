@@ -19,6 +19,9 @@ import (
 	gatewayv1 "sigs.k8s.io/gateway-api/apis/v1"
 )
 
+// DesiredSpecLabel marks a ConfigMap that holds a StatefulSet for the migration controller.
+const DesiredSpecLabel = "migration-controller.observability.suse.com/desired-spec"
+
 // KubernetesResources parsed from a multi-document template string
 type KubernetesResources struct {
 	ClusterRoles             map[string]rbacv1.ClusterRole
@@ -44,6 +47,9 @@ type KubernetesResources struct {
 	MutatingWebhookConfigs   map[string]admissionregistrationv1.MutatingWebhookConfiguration
 	ValidatingWebhookConfigs map[string]admissionregistrationv1.ValidatingWebhookConfiguration
 	Unmapped                 map[string]string
+	// DesiredSpecs are the ConfigMaps the migration controller creates StatefulSets from;
+	// their StatefulSets are in Statefulsets, and they are not in ConfigMaps.
+	DesiredSpecs map[string]corev1.ConfigMap
 }
 
 // NewKubernetesResources creates a new instance of KubernetesResources by parsing the helmOutput and
@@ -52,6 +58,7 @@ func NewKubernetesResources(t *testing.T, helmOutput string) KubernetesResources
 	clusterRoles := make(map[string]rbacv1.ClusterRole)
 	clusterRoleBindings := make(map[string]rbacv1.ClusterRoleBinding)
 	configMaps := make(map[string]corev1.ConfigMap)
+	desiredSpecs := make(map[string]corev1.ConfigMap)
 	cronJobs := make(map[string]batchv1beta1.CronJob)
 	daemonSets := make(map[string]appsv1.DaemonSet)
 	deployments := make(map[string]appsv1.Deployment)
@@ -127,7 +134,14 @@ func NewKubernetesResources(t *testing.T, helmOutput string) KubernetesResources
 		case "ConfigMap":
 			var configMap corev1.ConfigMap
 			helm.UnmarshalK8SYaml(t, v, &configMap)
-			configMaps[configMap.Name] = configMap
+			if configMap.Labels[DesiredSpecLabel] == "true" {
+				desiredSpecs[configMap.Name] = configMap
+				var resource appsv1.StatefulSet
+				helm.UnmarshalK8SYaml(t, configMap.Data["statefulset.yaml"], &resource)
+				statefulsets[resource.Name] = resource
+			} else {
+				configMaps[configMap.Name] = configMap
+			}
 		case "CronJob":
 			var resource batchv1beta1.CronJob
 			e := helm.UnmarshalK8SYamlE(t, v, &resource)
@@ -227,6 +241,7 @@ func NewKubernetesResources(t *testing.T, helmOutput string) KubernetesResources
 		ClusterRoles:             clusterRoles,
 		ClusterRoleBindings:      clusterRoleBindings,
 		ConfigMaps:               configMaps,
+		DesiredSpecs:             desiredSpecs,
 		DaemonSets:               daemonSets,
 		Deployments:              deployments,
 		GRPCRoutes:               grpcRoutes,
@@ -262,4 +277,20 @@ func contains(s []string, str string) bool {
 
 func helmDocWithoutResources(doc string) bool {
 	return !strings.Contains(doc, "\n") && strings.HasPrefix(doc, "# Source:")
+}
+
+// UnwrapDesiredSpecs replaces each desired-spec ConfigMap in a render with the
+// StatefulSet it holds, for tests that read the raw render.
+func UnwrapDesiredSpecs(t *testing.T, helmOutput string) string {
+	docs := strings.Split(helmOutput, "\n---\n")
+	for i, v := range docs {
+		var partial metav1.PartialObjectMetadata
+		if helm.UnmarshalK8SYamlE(t, v, &partial) != nil || partial.Kind != "ConfigMap" || partial.Labels[DesiredSpecLabel] != "true" {
+			continue
+		}
+		var configMap corev1.ConfigMap
+		helm.UnmarshalK8SYaml(t, v, &configMap)
+		docs[i] = configMap.Data["statefulset.yaml"]
+	}
+	return strings.Join(docs, "\n---\n")
 }

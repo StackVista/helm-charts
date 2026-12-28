@@ -1,0 +1,17 @@
+{{- define "stackstate.migrationController.rolebinding" -}}
+metadata:
+  name: {{ include "stackstate.migrationController.fullname" . }}
+  labels:
+    app.kubernetes.io/component: migration-controller
+roleRef:
+  kind: Role
+  name: {{ include "stackstate.migrationController.fullname" . }}
+  apiGroup: rbac.authorization.k8s.io
+subjects:
+- kind: ServiceAccount
+  name: {{ include "stackstate.migrationController.fullname" . }}
+{{- end -}}
+
+{{- $commonRoleBinding := fromYaml (include "common.rolebinding" .) -}}
+{{- $roleBinding := fromYaml (include "stackstate.migrationController.rolebinding" .) -}}
+{{- toYaml (merge $roleBinding $commonRoleBinding) -}}
