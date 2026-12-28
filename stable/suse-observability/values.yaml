@@ -2620,7 +2620,7 @@ stackstate:
         # Repository of the `stackpacks` Docker image.
         repository: stackstate/core-stackpacks
         # Tag used for the `stackpacks` Docker image
-        tag: "20261224051140-main-133300d"
+        tag: "20261228051245-main-90a877a"
         # name for the init container
       - name: suse
         # `registry` used for the `stackpacks` Docker image; this will override `global.imageRegistry` on a per-service basis.
@@ -2630,7 +2630,7 @@ stackstate:
         # Repository of the `stackpacks` Docker image.
         repository: stackstate/suse-stackpacks
         # Tag used for the `stackpacks` Docker image
-        tag: "platform-20261224051237-main-a568e20"
+        tag: "platform-20261228051429-main-a780efd"
         # Editions that include the stackpacks
         editions: ["Prime"]
     # stackstate.stackpacks.extraImages -- Additional stackpack Docker images to mount after the built-in stackpack images.
