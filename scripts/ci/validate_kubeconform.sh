@@ -17,11 +17,6 @@ if [ ! -f "${chartPath}/Chart.yaml" ]; then
   exit 2
 fi
 
-if [ "${chartPath}" == "stable/suse-observability-values" ]; then
-  printf "\nNOT running 'kubeconform' on '%s' because this Helm chart only fails with a migration message.\n" "${chartPath}"
-  exit 0
-fi
-
 if [ -e "${chartPath}/linter_values.yaml" ]; then
   valuesFile=("--values" "${chartPath}/linter_values.yaml")
 else
