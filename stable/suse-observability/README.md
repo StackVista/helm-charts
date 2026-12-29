@@ -2,7 +2,7 @@
 
 Helm chart for SUSE Observability
 
-Current chart version is `2.14.1-pre.34`
+Current chart version is `2.14.1-pre.36`
 
 **Homepage:** <https://gitlab.com/stackvista/stackstate.git>
 

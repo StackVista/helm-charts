@@ -35,7 +35,6 @@
         'http-header-injector',
         'kubernetes-rbac-agent',
       ],
-      'suse-observability-values': [],
     },
     internal_charts: {
       'artifactory-cleaner': [],

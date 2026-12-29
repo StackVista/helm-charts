@@ -1,9 +1,3 @@
-# Publish chart: manual prerelease + release push of suse-observability-agent / -values.
-# - suse-observability-values → public chartmuseum only
-# - suse-observability-agent  → public chartmuseum AND Rancher OCI/S3 registry
-# Rancher path runs publish-suse-agent-to-rancher.sh (skopeo copy, aws s3 cp, cloudfront invalidate);
-# DRY_RUN passes through, wrapping destructive calls only.
-# Every push skips a version already in the target repo index, so a partially failed run can be re-dispatched.
 name: Publish chart
 
 on:
@@ -15,7 +9,6 @@ on:
         required: true
         options:
           - suse-observability-agent
-          - suse-observability-values
         default: suse-observability-agent
       prerelease_only:
         description: Only prerelease
@@ -92,7 +85,7 @@ jobs:
   # Prerelease: script adds `-pre` suffix to Chart.yaml version before upload.
   push_prerelease_to_rancher:
     needs: workflow_security
-    if: github.repository == 'StackVista/helm-charts-internal' && inputs.chart == 'suse-observability-agent'
+    if: github.repository == 'StackVista/helm-charts-internal'
     runs-on: docker
     container:
       image: ${{ vars.REGISTRY_QUAY_URL }}/stackstate/sts-ci-images:stackstate-devops-c30c515e
@@ -158,7 +151,7 @@ jobs:
   # Release: same script with `release` arg — ships the unmodified Chart.yaml version.
   push_to_rancher:
     needs: [workflow_security, push_prerelease_to_rancher]
-    if: github.repository == 'StackVista/helm-charts-internal' && !inputs.prerelease_only && inputs.chart == 'suse-observability-agent'
+    if: github.repository == 'StackVista/helm-charts-internal' && !inputs.prerelease_only
     runs-on: docker
     container:
       image: ${{ vars.REGISTRY_QUAY_URL }}/stackstate/sts-ci-images:stackstate-devops-c30c515e
